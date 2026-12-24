@@ -1,0 +1,76 @@
+id: tech-review-v1
+name: 技术方案评价体系
+source: 自建 / 工程评审模板
+version: 1
+description: 面向技术方案答辩，关注技术要点覆盖、架构逻辑与权衡、表达结构、流畅度及面对质疑的应对。
+speechTargets:
+  speechRateMin: 180
+  speechRateMax: 260
+  pauseMaxSec: 1.5
+  pauseRatioMaxPct: 25
+  fillerRatioMaxPer100: 1.5
+  volumeStdMaxDb: 6
+  volumeRangeMaxDb: 12
+  pitchStdMinSemitones: 1.2
+dimensions:
+  - id: coverage
+    name: 技术要点完整性
+    weight: 0.25
+    type: grounded
+    description: 方案中的目标、约束、架构、关键指标、风险与里程碑是否被准确覆盖。
+    anchors:
+      "1": 关键模块或约束遗漏过半，或与方案文档矛盾。
+      "2": 仅提到少量要点，核心设计缺失。
+      "3": 覆盖主要模块，部分约束、指标或风险未提及。
+      "4": 覆盖绝大部分要点，指标与方案基本一致。
+      "5": 完整覆盖目标、约束、设计、指标与风险，并能指出方案中的关键假设。
+  - id: logic
+    name: 架构逻辑与权衡
+    weight: 0.25
+    type: llm_judge
+    description: 技术选型与架构决策是否有清晰依据，是否说明取舍、边界条件与备选方案。
+    anchors:
+      "1": 只有结论没有依据，或技术选型自相矛盾。
+      "2": 有少量理由，但缺少对约束和代价的说明。
+      "3": 基本能解释为什么这样做，但权衡或边界不充分。
+      "4": 能说明主要选型依据、代价和适用边界。
+      "5": 能系统比较备选方案，清晰说明取舍、失败模式与演进路径。
+  - id: structure
+    name: 表达结构
+    weight: 0.15
+    type: llm_judge
+    description: 是否能用“背景-目标-方案-验证-风险”等清晰结构讲述，避免陷入实现细节。
+    anchors:
+      "1": 没有主线，细节堆砌或跳跃严重。
+      "2": 有部分结构，但重点不突出，容易跑题。
+      "3": 结构基本完整，但层次或节奏一般。
+      "4": 主线清楚，详略得当，能根据听者调整细节。
+      "5": 结论先行、层次分明，能用一页纸的逻辑讲清复杂方案。
+  - id: fluency
+    name: 流畅度
+    weight: 0.15
+    type: objective
+    description: 基于转写文本与录音的客观指标：有效语速（剔除停顿）、内部停顿、相对音量稳定性、按轮次统计的口头禅与表达完整度；语调为可选实验指标，不计入评分。
+    metrics:
+      - speech_rate
+      - pause_ratio
+      - volume_stability
+      - filler_ratio
+      - answer_completeness
+    anchors:
+      "1": 有效语速失控或长停顿频繁，音量波动大，口头禅密集，听者难以跟随。
+      "2": 有效语速明显偏离目标，长停顿或口头禅较多，句子频繁中断。
+      "3": 整体可听懂，有效语速接近目标区间，偶有卡顿、音量波动或填充词。
+      "4": 有效语速适中，停顿与相对音量稳定，表达连贯，口头禅较少。
+      "5": 节奏从容，重点处停顿有目的，音量相对稳定，术语准确，几乎无口头禅。
+  - id: adaptability
+    name: 质疑应对
+    weight: 0.20
+    type: llm_judge
+    description: 面对性能、安全、成本、可行性等质疑时，能否澄清问题、给出证据与边界，并承认未知。
+    anchors:
+      "1": 回避质疑或情绪化防御，无法继续对话。
+      "2": 勉强回应，但缺乏依据或频繁改口。
+      "3": 能回应主要质疑，但证据或边界说明不足。
+      "4": 能澄清问题前提并给出依据、边界与验证方式。
+      "5": 先复述并拆解质疑，用数据或实验说明；未知项坦承并给出验证计划与备选方案。

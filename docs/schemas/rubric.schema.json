@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rehearsal Workbench Rubric",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "default": "custom",
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "description": {
+      "default": "",
+      "type": "string"
+    },
+    "dimensions": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "grounded",
+              "llm_judge",
+              "objective"
+            ]
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "anchors": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "weight",
+          "type"
+        ]
+      }
+    },
+    "speechTargets": {
+      "type": "object",
+      "properties": {
+        "speechRateMin": {
+          "type": "number",
+          "minimum": 1
+        },
+        "speechRateMax": {
+          "type": "number",
+          "minimum": 1
+        },
+        "pauseMaxSec": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "pauseRatioMaxPct": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "fillerRatioMaxPer100": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "volumeStdMaxDb": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "volumeRangeMaxDb": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "pitchStdMinSemitones": {
+          "type": "number",
+          "minimum": 0.1
+        }
+      }
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "dimensions"
+  ]
+}

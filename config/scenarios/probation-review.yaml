@@ -1,0 +1,15 @@
+id: probation-review
+name: 转正述职演练
+description: 面向直属领导的转正述职：讲清成果、个人贡献、不足与下一步计划。领导会追问数据口径、个人作用和改进动作。
+persona:
+  role: 直属领导
+  description: 关注结果、个人贡献与可复制性；时间有限，不喜欢空泛表述和堆砌过程。
+  tone: 直接、务实、略带审视
+  followUpStyle:
+    - 追问数据来源与口径
+    - 追问“这件事里你个人做了什么”
+    - 追问不足背后的原因与改进计划
+    - 对模糊表述要求举一个具体例子
+questionCount: 5
+strictGrounding: true
+rubricId: probation-review-v1

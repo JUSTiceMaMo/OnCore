@@ -1,0 +1,1053 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import type {
+  AudioAggregateMetrics,
+  DimensionResult,
+  FillerSpan,
+  ObjectiveMetrics,
+  PracticeSuggestion,
+  SessionRecord,
+  SpeechTargets,
+  TrendPoint,
+  TurnAudioAnalysis,
+  TurnDeliveryMetrics,
+  TurnEvaluation,
+} from '../../shared/types';
+import {
+  DEFAULT_SPEECH_TARGETS,
+  FILLER_CATEGORY_LABEL,
+  countSpeechUnits,
+  scanFillers,
+} from '../../shared/speech';
+import { api } from '../api';
+import { formatClock, formatDateTime, scoreTone } from '../utils';
+
+type StatusTone = 'good' | 'mid' | 'low' | 'neutral';
+
+const FILLER_CATEGORIES = ['hesitation', 'transition', 'phrase'] as const;
+
+const PRACTICE_METRIC_LABEL: Record<string, string> = {
+  rate: '语速',
+  pause: '停顿',
+  volume: '音量稳定性',
+  filler: '口头禅',
+  length: '回答展开',
+  intonation: '语调（实验）',
+  general: '综合',
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function rateStatus(rate: number, targets: SpeechTargets): { label: string; tone: StatusTone } {
+  if (rate <= 0) return { label: '暂无数据', tone: 'neutral' };
+  const band = Math.max(20, targets.speechRateMax - targets.speechRateMin);
+  if (rate >= targets.speechRateMin && rate <= targets.speechRateMax) {
+    return { label: '节奏合适', tone: 'good' };
+  }
+  const outside = rate < targets.speechRateMin ? '偏慢' : '偏快';
+  if (rate >= targets.speechRateMin - band * 0.7 && rate <= targets.speechRateMax + band * 0.7) {
+    return { label: `略${outside}`, tone: 'mid' };
+  }
+  return { label: `明显${outside}`, tone: 'low' };
+}
+
+function pauseStatus(audio: AudioAggregateMetrics | undefined, targets: SpeechTargets): { label: string; tone: StatusTone } {
+  if (!audio) return { label: '暂无数据', tone: 'neutral' };
+  if (audio.pauseCount === 0) return { label: '停顿控制良好', tone: 'good' };
+  const worst = Math.max(
+    audio.longestPauseSec / targets.pauseMaxSec,
+    audio.pauseRatio / targets.pauseRatioMaxPct,
+  );
+  if (worst <= 1) return { label: '停顿控制良好', tone: 'good' };
+  if (worst <= 1.5) return { label: '偶有长停顿', tone: 'mid' };
+  return { label: '停顿偏长', tone: 'low' };
+}
+
+function volumeStatus(audio: AudioAggregateMetrics | undefined, targets: SpeechTargets): { label: string; tone: StatusTone } {
+  if (!audio) return { label: '暂无数据', tone: 'neutral' };
+  const worst = Math.max(
+    audio.volumeStdDb / targets.volumeStdMaxDb,
+    audio.volumeRangeDb / targets.volumeRangeMaxDb,
+  );
+  if (worst <= 1) return { label: '相对稳定', tone: 'good' };
+  if (worst <= 1.4) return { label: '略有波动', tone: 'mid' };
+  return { label: '波动偏大', tone: 'low' };
+}
+
+function fillerStatus(ratio: number, targets: SpeechTargets): { label: string; tone: StatusTone } {
+  const max = targets.fillerRatioMaxPer100;
+  if (ratio <= max * 0.33) return { label: '控制很好', tone: 'good' };
+  if (ratio <= max) return { label: '控制良好', tone: 'good' };
+  if (ratio <= max * 2) return { label: '略偏多', tone: 'mid' };
+  return { label: '偏多', tone: 'low' };
+}
+
+function intonationStatus(
+  audio: AudioAggregateMetrics | undefined,
+  targets: SpeechTargets,
+): { label: string; tone: StatusTone } {
+  if (!audio?.intonation) return { label: '暂无数据', tone: 'neutral' };
+  return audio.intonation.pitchStdSemitones >= targets.pitchStdMinSemitones
+    ? { label: '起伏自然', tone: 'good' }
+    : { label: '起伏偏平', tone: 'mid' };
+}
+
+function ScoreRing({ score }: { score: number }) {
+  const clamped = Math.max(0, Math.min(100, score));
+  const tone = scoreTone(clamped);
+  return (
+    <div
+      className={`score-ring tone-${tone}`}
+      style={{ ['--score-angle' as string]: `${clamped * 3.6}deg` }}
+      role="img"
+      aria-label={`综合得分 ${Math.round(clamped)} 分（满分 100）`}
+    >
+      <div className="score-ring-inner">
+        <strong>{Math.round(clamped)}</strong>
+        <span>/ 100</span>
+      </div>
+    </div>
+  );
+}
+
+function scoreVerdict(score: number): string {
+  if (score >= 85) return '表达成熟，可以直接走上正式汇报台。';
+  if (score >= 70) return '整体扎实，补强最弱维度后会更稳。';
+  if (score >= 60) return '基本成型，重点打磨结构与证据。';
+  return '还有明显提升空间，建议按改进项再练一轮。';
+}
+
+function DimensionCard({ dimension }: { dimension: DimensionResult }) {
+  const tone = scoreTone(dimension.normalized);
+  return (
+    <article className={`dimension-card tone-${tone}`}>
+      <div className="dimension-head">
+        <div>
+          <h3>{dimension.name}</h3>
+          <span className="dimension-weight">权重 {Math.round(dimension.weight * 100)}%</span>
+        </div>
+        <div className="dimension-score">
+          <strong>{dimension.score.toFixed(1)}</strong>
+          <span>/ {dimension.max}</span>
+        </div>
+      </div>
+      <div className="score-bar" aria-hidden="true">
+        <span style={{ width: `${Math.max(0, Math.min(100, dimension.normalized))}%` }} />
+      </div>
+      <div className="dimension-meta">
+        <span>折算 {Math.round(dimension.normalized)} / 100</span>
+      </div>
+      <p className="dimension-comment">{dimension.comment}</p>
+      {dimension.evidence.length > 0 && (
+        <div className="evidence-list">
+          {dimension.evidence.map((item, index) => (
+            <blockquote key={`${item.turnId}-${index}`}>
+              <span className="quote-mark" aria-hidden="true">“</span>
+              {item.quote}
+              <span className="quote-mark" aria-hidden="true">”</span>
+            </blockquote>
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function DeliveryCard(props: {
+  label: string;
+  status: { label: string; tone: StatusTone };
+  value: string;
+  unit?: string;
+  target: string;
+  children: ReactNode;
+}) {
+  const { label, status, value, unit, target, children } = props;
+  return (
+    <article className={`delivery-card tone-${status.tone}`}>
+      <div className="delivery-head">
+        <span className="delivery-label">{label}</span>
+        <span className={`metric-badge tone-${status.tone}`}>{status.label}</span>
+      </div>
+      <div className="delivery-value">
+        <strong>{value}</strong>
+        {unit && <span>{unit}</span>}
+      </div>
+      <p className="delivery-target">{target}</p>
+      <div className="delivery-detail">{children}</div>
+    </article>
+  );
+}
+
+function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; targets: SpeechTargets }) {
+  const audio = metrics.audio;
+  const rate = metrics.speechRateCharsPerMin;
+  const rateState = rateStatus(rate, targets);
+  const pauseState = pauseStatus(audio, targets);
+  const volumeState = volumeStatus(audio, targets);
+  const fillerState = fillerStatus(metrics.fillerRatio, targets);
+  const intonation = audio?.intonation ?? null;
+  const intonationState = intonationStatus(audio, targets);
+  const topFillers = Object.entries(metrics.fillerWords ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+
+  return (
+    <div className="delivery-grid">
+      <DeliveryCard
+        label="有效语速"
+        status={rateState}
+        value={rate > 0 ? String(Math.round(rate)) : '—'}
+        unit={rate > 0 ? '字/分钟' : undefined}
+        target={`参考 ${targets.speechRateMin}–${targets.speechRateMax} 字/分钟`}
+      >
+        <p>
+          {audio
+            ? `按有效发声 ${audio.activeSpeechSec} 秒计算，已剔除停顿；本次录音总长 ${audio.totalAudioDurationSec} 秒，发声占比 ${audio.speechRatio}%。`
+            : rate > 0
+              ? '本次没有音频分析数据，语速按总作答时长估算，仅供参考。'
+              : '本次没有可分析的录音，暂时无法计算有效语速。'}
+        </p>
+      </DeliveryCard>
+
+      <DeliveryCard
+        label="停顿"
+        status={pauseState}
+        value={audio ? String(audio.pauseCount) : '—'}
+        unit={audio ? '次内部停顿' : undefined}
+        target={`参考 最长 ≤${targets.pauseMaxSec} 秒、占比 ≤${targets.pauseRatioMaxPct}%`}
+      >
+        {audio ? (
+          <p>
+            最长 {audio.longestPauseSec.toFixed(2)} 秒 · 停顿占比 {audio.pauseRatio}%（仅统计 ≥0.5 秒的内部停顿）
+          </p>
+        ) : (
+          <p>缺少音频分析数据（纯文字作答或旧录音未分析），无法评估停顿。</p>
+        )}
+      </DeliveryCard>
+
+      <DeliveryCard
+        label="音量稳定性"
+        status={volumeState}
+        value={audio ? audio.volumeStdDb.toFixed(1) : '—'}
+        unit={audio ? 'dB 波动标准差' : undefined}
+        target={`参考 ≤${targets.volumeStdMaxDb} dB 标准差 / ≤${targets.volumeRangeMaxDb} dB 跨度`}
+      >
+        {audio ? (
+          <p>
+            P10–P90 跨度 {audio.volumeRangeDb.toFixed(1)} dB。相对指标：只反映本次录音内的音量变化，不评价绝对音量大小。
+          </p>
+        ) : (
+          <p>缺少音频分析数据；音量稳定性只在有录音时评估，且仅表示相对变化。</p>
+        )}
+      </DeliveryCard>
+
+      <DeliveryCard
+        label="口头禅"
+        status={fillerState}
+        value={String(metrics.fillerCount)}
+        unit="次"
+        target={`参考 ≤${targets.fillerRatioMaxPer100} 次/百字（按有效字数计）`}
+      >
+        <p>
+          约 {metrics.fillerRatio.toFixed(1)} 次/百字；转写文本中已按轮次高亮，可在下方时间轴逐条回听。
+        </p>
+        {topFillers.length > 0 ? (
+          <div className="filler-breakdown">
+            {topFillers.map(([word, count]) => (
+              <span key={word} className="filler-chip">
+                {word} <em>×{count}</em>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="delivery-muted">未检测到常见口头禅。</p>
+        )}
+      </DeliveryCard>
+
+      <DeliveryCard
+        label="语调（实验性）"
+        status={intonationState}
+        value={intonation ? intonation.pitchStdSemitones.toFixed(2) : '—'}
+        unit={intonation ? '半音标准差' : undefined}
+        target={`参考 ≥${targets.pitchStdMinSemitones} 半音 · 实验性指标，不计入评分`}
+      >
+        {intonation ? (
+          <p>
+            P10–P90 起伏 {intonation.pitchRangeSemitones.toFixed(2)} 半音 · 平均基频 {intonation.meanPitchHz} Hz · 有声帧占比{' '}
+            {Math.round(intonation.voicedRatio * 100)}%
+          </p>
+        ) : (
+          <p>
+            {audio
+              ? '未检测到足够的稳定有声片段，暂时无法估计语调。'
+              : '缺少音频分析数据；语调分析为可选的实验性能力。'}
+          </p>
+        )}
+      </DeliveryCard>
+    </div>
+  );
+}
+
+function HighlightedTranscript({ text, spans }: { text: string; spans: FillerSpan[] }) {
+  const validSpans = [...spans]
+    .filter((span) => span.start >= 0 && span.end <= text.length && span.end > span.start)
+    .sort((a, b) => a.start - b.start);
+  if (validSpans.length === 0) return <>{text}</>;
+
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  for (const span of validSpans) {
+    if (span.start < cursor) continue;
+    if (span.start > cursor) nodes.push(text.slice(cursor, span.start));
+    nodes.push(
+      <mark
+        key={`${span.start}-${span.end}`}
+        className={`filler-mark filler-${span.category}`}
+        title={`${FILLER_CATEGORY_LABEL[span.category]}：${span.word}`}
+      >
+        {text.slice(span.start, span.end)}
+      </mark>,
+    );
+    cursor = span.end;
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor));
+  return <>{nodes}</>;
+}
+
+function turnRateTone(rate: number, targets: SpeechTargets): StatusTone {
+  return rateStatus(rate, targets).tone;
+}
+
+function turnFillerTone(ratio: number, targets: SpeechTargets): StatusTone {
+  return fillerStatus(ratio, targets).tone;
+}
+
+function turnPauseTone(audio: TurnAudioAnalysis, targets: SpeechTargets): StatusTone {
+  if (audio.pauseCount === 0) return 'good';
+  const worst = Math.max(
+    audio.longestPauseSec / targets.pauseMaxSec,
+    audio.pauseRatio / targets.pauseRatioMaxPct,
+  );
+  if (worst <= 1) return 'good';
+  if (worst <= 1.5) return 'mid';
+  return 'low';
+}
+
+function turnVolumeTone(audio: TurnAudioAnalysis, targets: SpeechTargets): StatusTone {
+  const worst = Math.max(
+    audio.volumeStdDb / targets.volumeStdMaxDb,
+    audio.volumeRangeDb / targets.volumeRangeMaxDb,
+  );
+  if (worst <= 1) return 'good';
+  if (worst <= 1.4) return 'mid';
+  return 'low';
+}
+
+function TurnMetricChips(props: {
+  turnId: string;
+  transcript: string;
+  durationSec: number;
+  stored?: TurnDeliveryMetrics;
+  fallbackAnalysis?: TurnAudioAnalysis;
+  hasAudioFile: boolean;
+  targets: SpeechTargets;
+}) {
+  const { turnId, transcript, durationSec, stored, fallbackAnalysis, hasAudioFile, targets } = props;
+  const scan = stored ? null : scanFillers(transcript);
+  const speechUnits = stored?.speechUnits ?? countSpeechUnits(transcript);
+  const fillerCount = stored?.fillerCount ?? scan?.count ?? 0;
+  const fillerRatio =
+    stored?.fillerRatio ?? (speechUnits > 0 ? Math.round((fillerCount / speechUnits) * 1000) / 10 : 0);
+  let rate = stored?.speechRateCharsPerMin;
+  if (rate === undefined) {
+    rate = durationSec >= 0.8 && speechUnits >= 8 ? Math.round((speechUnits / durationSec) * 60) : 0;
+  }
+  const analysis = stored?.audio ?? fallbackAnalysis;
+  const rateWithPauses = stored?.speechRateWithPausesCharsPerMin;
+
+  return (
+    <div className="turn-metrics" aria-label={`第 ${turnId} 轮交付指标`}>
+      <span className={`metric-chip tone-${turnRateTone(rate, targets)}`}>
+        有效语速 {rate > 0 ? `${rate} 字/分` : '—'}
+      </span>
+      <span className={`metric-chip tone-${turnFillerTone(fillerRatio, targets)}`}>
+        口头禅 {fillerCount} 次 · {fillerRatio.toFixed(1)}/百字
+      </span>
+      {analysis ? (
+        <>
+          <span className={`metric-chip tone-${turnPauseTone(analysis, targets)}`}>
+            停顿 {analysis.pauseCount} 次 · 最长 {analysis.longestPauseSec.toFixed(2)}s
+          </span>
+          <span className={`metric-chip tone-${turnVolumeTone(analysis, targets)}`}>
+            音量波动 {analysis.volumeStdDb.toFixed(1)} dB
+          </span>
+          <span className="metric-chip tone-neutral">
+            有效发声 {analysis.activeSpeechSec.toFixed(1)}s / {analysis.durationSec.toFixed(1)}s
+          </span>
+          {analysis.intonation && (
+            <span className="metric-chip tone-neutral">
+              语调 {analysis.intonation.pitchStdSemitones.toFixed(2)} 半音（实验）
+            </span>
+          )}
+        </>
+      ) : (
+        <span className="metric-chip tone-neutral">
+          {hasAudioFile ? '旧录音未分析' : '文字作答'}
+        </span>
+      )}
+      {rate > 0 && rateWithPauses !== undefined && rateWithPauses > 0 && rateWithPauses !== rate && (
+        <span className="metric-chip tone-neutral">含停顿语速 {rateWithPauses} 字/分</span>
+      )}
+    </div>
+  );
+}
+
+function PracticePlan({ plan }: { plan?: PracticeSuggestion[] }) {
+  if (!plan || plan.length === 0) {
+    return (
+      <div className="empty-inline">
+        <strong>暂无可生成的练习建议</strong>
+        <span>旧报告未包含这一部分；可先参考上方的“优先改进”条目继续练习。</span>
+      </div>
+    );
+  }
+  return (
+    <div className="practice-grid">
+      {plan.map((item, index) => (
+        <article key={item.id} className="practice-card">
+          <div className="practice-card-head">
+            <span className="practice-index">{String(index + 1).padStart(2, '0')}</span>
+            <span className="practice-tag">{PRACTICE_METRIC_LABEL[item.metric] ?? item.metric}</span>
+          </div>
+          <h3>{item.title}</h3>
+          <p>{item.detail}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function formatShortDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatTrendDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return `${formatShortDate(value)} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+interface DeltaItem {
+  label: string;
+  delta: number;
+  unit: string;
+  mode: 'higher' | 'lower' | 'neutral';
+  digits: number;
+}
+
+function buildDeltas(previous: TrendPoint, current: TrendPoint): DeltaItem[] {
+  const items: DeltaItem[] = [];
+  const add = (
+    label: string,
+    before: number | null,
+    after: number | null,
+    unit: string,
+    mode: DeltaItem['mode'],
+    digits: number,
+  ) => {
+    if (typeof before !== 'number' || typeof after !== 'number') return;
+    items.push({ label, delta: after - before, unit, mode, digits });
+  };
+  add('综合得分', previous.overallScore, current.overallScore, '分', 'higher', 1);
+  if (previous.speechRateCharsPerMin > 0 && current.speechRateCharsPerMin > 0) {
+    add('有效语速', previous.speechRateCharsPerMin, current.speechRateCharsPerMin, '字/分', 'neutral', 0);
+  }
+  add('口头禅', previous.fillerRatio, current.fillerRatio, '次/百字', 'lower', 1);
+  add('最长停顿', previous.longestPauseSec, current.longestPauseSec, '秒', 'lower', 2);
+  add('音量波动', previous.volumeStdDb, current.volumeStdDb, 'dB', 'lower', 1);
+  add('语调起伏（实验）', previous.pitchStdSemitones, current.pitchStdSemitones, '半音', 'neutral', 2);
+  return items;
+}
+
+function TrendChart({ points }: { points: TrendPoint[] }) {
+  const width = 560;
+  const height = 160;
+  const padX = 32;
+  const padTop = 26;
+  const padBottom = 30;
+  const innerW = width - padX * 2;
+  const innerH = height - padTop - padBottom;
+  const step = Math.max(1, points.length - 1);
+  const coords = points.map((point, index) => ({
+    x: padX + (index / step) * innerW,
+    y: padTop + (1 - clamp(point.overallScore, 0, 100) / 100) * innerH,
+    point,
+  }));
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={`综合得分趋势：${points.map((point) => Math.round(point.overallScore)).join('、')} 分`}
+    >
+      {[0, 50, 100].map((value) => {
+        const y = padTop + (1 - value / 100) * innerH;
+        return (
+          <g key={value}>
+            <line x1={padX} x2={width - padX} y1={y} y2={y} className="trend-grid-line" />
+            <text x={padX - 8} y={y + 4} textAnchor="end" className="trend-axis-label">
+              {value}
+            </text>
+          </g>
+        );
+      })}
+      <polyline
+        points={coords.map((coord) => `${coord.x.toFixed(1)},${coord.y.toFixed(1)}`).join(' ')}
+        className="trend-line"
+      />
+      {coords.map((coord, index) => (
+        <g key={coord.point.sessionId}>
+          <circle
+            cx={coord.x}
+            cy={coord.y}
+            r={index === coords.length - 1 ? 5 : 4}
+            className={index === coords.length - 1 ? 'trend-dot is-current' : 'trend-dot'}
+          />
+          <text x={coord.x} y={coord.y - 11} textAnchor="middle" className="trend-point-label">
+            {Math.round(coord.point.overallScore)}
+          </text>
+          <text x={coord.x} y={height - 9} textAnchor="middle" className="trend-axis-label">
+            {formatShortDate(coord.point.endedAt)}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function TrendsSection({ trends }: { trends: TrendPoint[] }) {
+  const points = [...trends].sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+  const current = points[points.length - 1];
+  const previous = points.length > 1 ? points[points.length - 2] : null;
+  const deltas = previous && current ? buildDeltas(previous, current) : [];
+
+  return (
+    <section className="report-section">
+      <div className="section-head-row">
+        <div>
+          <h2>历史趋势</h2>
+          <p>对比同一文档 + 同一场景的最近演练（最多 6 次）。声学指标仅统计带音频分析的场次。</p>
+        </div>
+      </div>
+      {points.length <= 1 ? (
+        <div className="trend-panel trend-empty">
+          <strong>这是该文档 + 场景的首个统计点</strong>
+          <p>
+            本次综合得分 {Math.round(current.overallScore)} 分。用同一份材料和场景再练一轮后，这里会显示得分与语速、停顿、音量、口头禅等指标的变化趋势。
+          </p>
+        </div>
+      ) : (
+        <div className="trend-panel">
+          <div className="trend-summary">
+            <div className="trend-chart">
+              <TrendChart points={points} />
+            </div>
+            <div className="trend-deltas">
+              <h3>本次相比上一次</h3>
+              {deltas.length > 0 ? (
+                <div className="delta-grid">
+                  {deltas.map((item) => {
+                    const threshold = 0.5 * 10 ** -item.digits;
+                    const flat = Math.abs(item.delta) < threshold;
+                    const tone: StatusTone = flat
+                      ? 'neutral'
+                      : item.mode === 'neutral'
+                        ? 'neutral'
+                        : (item.mode === 'higher' && item.delta > 0) ||
+                            (item.mode === 'lower' && item.delta < 0)
+                          ? 'good'
+                          : 'low';
+                    const arrow = flat ? '→' : item.delta > 0 ? '↑' : '↓';
+                    const valueText = flat
+                      ? '持平'
+                      : `${item.delta > 0 ? '+' : ''}${item.delta.toFixed(item.digits)} ${item.unit}`;
+                    return (
+                      <div key={item.label} className={`delta-chip tone-${tone}`}>
+                        <span>{item.label}</span>
+                        <strong>
+                          {arrow} {valueText}
+                        </strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="trend-delta-empty">上一次缺少可对比的声学指标，因此只展示综合得分曲线。</p>
+              )}
+            </div>
+          </div>
+          <div className="trend-table-wrap">
+            <table className="trend-table">
+              <thead>
+                <tr>
+                  <th>场次</th>
+                  <th>综合得分</th>
+                  <th>有效语速</th>
+                  <th>口头禅</th>
+                  <th>最长停顿</th>
+                  <th>音量波动</th>
+                  <th>语调（实验）</th>
+                </tr>
+              </thead>
+              <tbody>
+                {points.map((point) => {
+                  const isCurrent = point.sessionId === current.sessionId;
+                  return (
+                    <tr key={point.sessionId} className={isCurrent ? 'is-current' : ''}>
+                      <td>
+                        <div className="trend-session-cell">
+                          <span className="trend-date" title={formatDateTime(point.endedAt)}>
+                            {formatTrendDate(point.endedAt)}
+                          </span>
+                          <span className="trend-title" title={point.title}>
+                            {isCurrent ? `本次 · ${point.title}` : point.title}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <strong>{Math.round(point.overallScore)}</strong>
+                      </td>
+                      <td>
+                        {point.speechRateCharsPerMin > 0
+                          ? `${Math.round(point.speechRateCharsPerMin)} 字/分`
+                          : '—'}
+                      </td>
+                      <td>{point.fillerRatio.toFixed(1)} 次/百字</td>
+                      <td>
+                        {point.longestPauseSec === null
+                          ? '—'
+                          : `${point.longestPauseSec.toFixed(2)} 秒`}
+                      </td>
+                      <td>
+                        {point.volumeStdDb === null
+                          ? '—'
+                          : `${point.volumeStdDb.toFixed(1)} dB`}
+                      </td>
+                      <td>
+                        {point.pitchStdSemitones === null
+                          ? '—'
+                          : `${point.pitchStdSemitones.toFixed(2)} 半音`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ReportPage() {
+  const { sessionId = '' } = useParams<{ sessionId: string }>();
+  const navigate = useNavigate();
+  const [session, setSession] = useState<SessionRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError('');
+    api
+      .getSession(sessionId)
+      .then((loaded) => {
+        if (alive) setSession(loaded);
+      })
+      .catch((err) => {
+        if (alive) setError(err instanceof Error ? err.message : '加载报告失败');
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sessionId]);
+
+  const generateReport = async () => {
+    if (!session || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.finishSession(session.id);
+      setSession(res.session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '生成报告失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const practiceAgain = async () => {
+    if (!session || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const next = await api.createSession({
+        documentId: session.documentId,
+        scenarioId: session.scenarioId,
+      });
+      navigate(`/sessions/${next.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '创建新演练失败');
+      setBusy(false);
+    }
+  };
+
+  const retryLast = async () => {
+    if (!session || busy || session.turns.length === 0) return;
+    const confirmed = window.confirm(
+      '将重新打开本次演练并回到最后一轮问题，当前报告会被清除；重新作答后需要再次生成报告。确定继续吗？',
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.retryLastAnswer(session.id);
+      navigate(`/sessions/${session.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '重答最后一轮失败');
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="centered-state">
+        <div className="spinner" aria-hidden="true" />
+        <p>正在整理评价报告…</p>
+      </div>
+    );
+  }
+
+  if (error && !session) {
+    return (
+      <div className="empty-state">
+        <h1>无法加载报告</h1>
+        <p>{error}</p>
+        <Link className="btn btn-primary" to="/">
+          回到首页
+        </Link>
+      </div>
+    );
+  }
+
+  if (!session) return null;
+
+  const report = session.report;
+  const turnEvalById = new Map<string, TurnEvaluation>();
+  report?.turnEvaluations.forEach((item) => turnEvalById.set(item.turnId, item));
+  const turnMetricById = new Map<string, TurnDeliveryMetrics>();
+  (report?.turnMetrics ?? []).forEach((item) => turnMetricById.set(item.turnId, item));
+
+  if (!report) {
+    return (
+      <div className="empty-state">
+        <p className="eyebrow">REPORT PENDING</p>
+        <h1>这次演练还没有生成报告</h1>
+        <p>
+          {session.turns.length > 0
+            ? `已经完成 ${session.turns.length} 轮作答，可以现在生成报告。`
+            : '还没有作答记录，先回去完成至少一轮回答。'}
+        </p>
+        {error && <div className="alert alert-error">{error}</div>}
+        <div className="button-row">
+          {session.turns.length > 0 && (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void generateReport()}>
+              {busy ? '正在生成…' : '生成评价报告'}
+            </button>
+          )}
+          <Link className="btn btn-secondary" to={`/sessions/${session.id}`}>
+            回到演练
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const totalDuration = report.metrics.totalAnswerDurationSec;
+  const targets = report.speechTargets ?? DEFAULT_SPEECH_TARGETS;
+  const audio = report.metrics.audio;
+
+  return (
+    <div className="report-page">
+      <div className="report-topbar">
+        <div className="session-heading">
+          <Link to="/" className="back-link">
+            ← 返回首页
+          </Link>
+          <h1>评价报告</h1>
+          <p className="session-sub">
+            {session.title} · {session.scenarioName} · {session.documentName}
+          </p>
+        </div>
+        <div className="button-row">
+          <a
+            className="btn btn-secondary btn-small"
+            href={api.sessionMarkdownUrl(session.id)}
+            download={`${session.id}-report.md`}
+          >
+            导出 Markdown
+          </a>
+          <a
+            className="btn btn-secondary btn-small"
+            href={api.sessionJsonUrl(session.id)}
+            download={`${session.id}.json`}
+          >
+            导出会话 JSON
+          </a>
+          <button type="button" className="btn btn-secondary btn-small" onClick={() => window.print()}>
+            打印 / 存为 PDF
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            disabled={busy}
+            onClick={() => void retryLast()}
+          >
+            重答最后一轮
+          </button>
+          <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={() => void practiceAgain()}>
+            用同一材料再练一次
+          </button>
+          <Link className="btn btn-primary btn-small" to="/">
+            新建演练
+          </Link>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error">{error}</div>}
+
+      <section className="report-hero">
+        <ScoreRing score={report.overallScore} />
+        <div className="report-hero-main">
+          <p className="eyebrow">OVERALL EVALUATION</p>
+          <h2>综合得分 {Math.round(report.overallScore)} 分</h2>
+          <p className="report-verdict">{scoreVerdict(report.overallScore)}</p>
+          <div className="report-meta-row">
+            <span>评价体系：{session.rubricName}</span>
+            <span>评审：{report.judgeProvider}{report.judgeModel ? ` / ${report.judgeModel}` : ''}</span>
+            <span>生成于 {formatDateTime(report.generatedAt)}</span>
+            {audio && (
+              <span>
+                音频分析覆盖 {audio.audioTurnCount}/{audio.recordedTurnCount} 轮录音
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="metric-strip" aria-label="客观指标概览">
+        <div>
+          <span>作答轮数</span>
+          <strong>{report.metrics.answerCount}</strong>
+        </div>
+        <div>
+          <span>回答总时长</span>
+          <strong>{formatClock(totalDuration)}</strong>
+        </div>
+        <div>
+          <span>有效语速</span>
+          <strong>
+            {report.metrics.speechRateCharsPerMin > 0
+              ? `${Math.round(report.metrics.speechRateCharsPerMin)} 字/分`
+              : '—'}
+          </strong>
+          <small>{audio ? '已剔除停顿时长' : '无音频分析'}</small>
+        </div>
+        <div>
+          <span>口头禅</span>
+          <strong>{report.metrics.fillerCount} 次</strong>
+          <small>{report.metrics.fillerRatio.toFixed(1)} 次/百字</small>
+        </div>
+        <div>
+          <span>平均回答</span>
+          <strong>{Math.round(report.metrics.avgAnswerChars)} 字</strong>
+        </div>
+      </section>
+
+      <section className="report-section">
+        <div className="section-head-row">
+          <div>
+            <h2>交付表现</h2>
+            <p>有效语速按发声时长计算；音量稳定性仅表示本次录音内的相对波动，不评价绝对音量。</p>
+          </div>
+        </div>
+        <DeliveryCards metrics={report.metrics} targets={targets} />
+      </section>
+
+      <section className="report-section">
+        <div className="section-head-row">
+          <div>
+            <h2>分维度评价</h2>
+            <p>每个维度按 1–5 分量表评分，并折算为百分制加权到综合得分。</p>
+          </div>
+        </div>
+        <div className="dimension-grid">
+          {report.dimensions.map((dimension) => (
+            <DimensionCard key={dimension.dimensionId} dimension={dimension} />
+          ))}
+        </div>
+      </section>
+
+      <section className="feedback-grid">
+        <article className="feedback-card feedback-good">
+          <h2>做得好的地方</h2>
+          <ul>
+            {report.strengths.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        </article>
+        <article className="feedback-card feedback-improve">
+          <h2>优先改进</h2>
+          <ul>
+            {report.improvements.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        </article>
+      </section>
+
+      <section className="report-section">
+        <div className="section-head-row">
+          <div>
+            <h2>下一轮练习建议</h2>
+            <p>按本次最需要改善的交付信号生成，按优先级从高到低排列，可直接用作下一轮演练目标。</p>
+          </div>
+        </div>
+        <PracticePlan plan={report.practicePlan} />
+      </section>
+
+      <section className="report-section">
+        <div className="section-head-row">
+          <div>
+            <h2>时间轴回放</h2>
+            <p>按作答顺序回看每一轮的问题、回答转写与录音，并对照评审意见复盘；口头禅已在转写中按类别高亮。</p>
+          </div>
+          {report.metrics.fillerCount > 0 && (
+            <div className="filler-legend" aria-label="口头禅高亮图例">
+              {FILLER_CATEGORIES.map((category) => (
+                <span key={category}>
+                  <i className={`filler-dot filler-${category}`} aria-hidden="true" />
+                  {FILLER_CATEGORY_LABEL[category]}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="timeline">
+          {session.turns.map((turn, index) => {
+            const evaluation = turnEvalById.get(turn.id);
+            const storedMetric = turnMetricById.get(turn.id);
+            const fallbackScan = storedMetric ? null : scanFillers(turn.transcript);
+            const fillerSpans = storedMetric?.fillerSpans ?? fallbackScan?.spans ?? [];
+            const audioSrc = turn.audioFile ? api.audioUrl(session.id, turn.audioFile) : null;
+            return (
+              <article key={turn.id} className="timeline-item">
+                <div className="timeline-marker">
+                  <span>{index + 1}</span>
+                </div>
+                <div className="timeline-body">
+                  <div className="timeline-head">
+                    <span className={`q-kind ${turn.kind === 'follow_up' ? 'is-followup' : ''}`}>
+                      {turn.kind === 'follow_up' ? '追问' : '主问题'}
+                    </span>
+                    <span className="timeline-duration">
+                      作答 {turn.durationSec.toFixed(1)} 秒
+                      {turn.kind === 'follow_up' && turn.planQuestionId
+                        ? ` · 对应主问题 ${session.plan.findIndex((q) => q.id === turn.planQuestionId) + 1}`
+                        : ''}
+                    </span>
+                    {evaluation && (
+                      <span className={`turn-score tone-${scoreTone((evaluation.score / evaluation.max) * 100)}`}>
+                        本轮 {evaluation.score.toFixed(1)} / {evaluation.max}
+                      </span>
+                    )}
+                  </div>
+                  <p className="timeline-question">
+                    <span className="label">问题</span>
+                    {turn.question}
+                  </p>
+                  <div className="timeline-answer">
+                    <span className="label">回答</span>
+                    <p>
+                      <HighlightedTranscript text={turn.transcript} spans={fillerSpans} />
+                    </p>
+                  </div>
+                  <TurnMetricChips
+                    turnId={turn.id}
+                    transcript={turn.transcript}
+                    durationSec={turn.durationSec}
+                    stored={storedMetric}
+                    fallbackAnalysis={turn.audioAnalysis}
+                    hasAudioFile={Boolean(turn.audioFile)}
+                    targets={targets}
+                  />
+                  {audioSrc ? (
+                    <audio className="turn-audio" controls preload="none" src={audioSrc} />
+                  ) : (
+                    <p className="no-audio">本轮没有保存录音文件，仅保留文字转写。</p>
+                  )}
+                  {evaluation && (
+                    <div className="turn-feedback">
+                      <p>{evaluation.comment}</p>
+                      {evaluation.evidenceQuote && (
+                        <blockquote>
+                          <span className="quote-mark" aria-hidden="true">“</span>
+                          {evaluation.evidenceQuote}
+                          <span className="quote-mark" aria-hidden="true">”</span>
+                        </blockquote>
+                      )}
+                      {evaluation.missingPoints.length > 0 && (
+                        <div className="missing-points">
+                          <strong>遗漏要点</strong>
+                          <ul>
+                            {evaluation.missingPoints.map((point, pointIndex) => (
+                              <li key={pointIndex}>{point}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {report.trends && report.trends.length > 0 && <TrendsSection trends={report.trends} />}
+
+      {report.notes.length > 0 && (
+        <section className="report-notes">
+          <h3>评分说明</h3>
+          <ul>
+            {report.notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

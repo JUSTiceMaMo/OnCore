@@ -1,0 +1,1113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rehearsal Workbench Session",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "scenarioId": {
+      "type": "string"
+    },
+    "scenarioName": {
+      "type": "string"
+    },
+    "rubricId": {
+      "type": "string"
+    },
+    "rubricName": {
+      "type": "string"
+    },
+    "documentId": {
+      "type": "string"
+    },
+    "documentName": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "running",
+        "finished"
+      ]
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "string"
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "endedAt": {
+      "type": "string"
+    },
+    "plan": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "focus": {
+            "type": "string"
+          },
+          "expectedPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sectionId": {
+                  "type": "string"
+                },
+                "sectionTitle": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "quote": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "quote"
+              ]
+            }
+          },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "focus",
+          "expectedPoints",
+          "evidence",
+          "followUps"
+        ]
+      }
+    },
+    "pending": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "main",
+                "follow_up"
+              ]
+            },
+            "planQuestionId": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "focus": {
+              "type": "string"
+            },
+            "expectedPoints": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "followUps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "text",
+            "expectedPoints"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "turns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "questionId": {
+            "type": "string"
+          },
+          "planQuestionId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "main",
+              "follow_up"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "expectedPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "audioFile": {
+            "type": "string"
+          },
+          "audioMime": {
+            "type": "string"
+          },
+          "durationSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "audioAnalysis": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "number",
+                "const": 1
+              },
+              "method": {
+                "type": "string",
+                "const": "pcm-rms-v1"
+              },
+              "durationSec": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 7200
+              },
+              "sampleRate": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 384000
+              },
+              "activeSpeechSec": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 7200
+              },
+              "speechRatio": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "pauseCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "totalPauseSec": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 7200
+              },
+              "longestPauseSec": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 7200
+              },
+              "pauseRatio": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "leadingSilenceSec": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 7200
+              },
+              "trailingSilenceSec": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 7200
+              },
+              "noiseFloorDbfs": {
+                "type": "number",
+                "minimum": -160,
+                "maximum": 10
+              },
+              "meanVolumeDbfs": {
+                "type": "number",
+                "minimum": -160,
+                "maximum": 10
+              },
+              "volumeRangeDb": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 160
+              },
+              "volumeStdDb": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 80
+              },
+              "intonation": {
+                "type": "object",
+                "properties": {
+                  "meanPitchHz": {
+                    "type": "number",
+                    "minimum": 40,
+                    "maximum": 500
+                  },
+                  "pitchStdSemitones": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 48
+                  },
+                  "pitchRangeSemitones": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 96
+                  },
+                  "voicedRatio": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "voicedFrameCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "meanPitchHz",
+                  "pitchStdSemitones",
+                  "pitchRangeSemitones",
+                  "voicedRatio",
+                  "voicedFrameCount"
+                ]
+              }
+            },
+            "required": [
+              "version",
+              "method",
+              "durationSec",
+              "sampleRate",
+              "activeSpeechSec",
+              "speechRatio",
+              "pauseCount",
+              "totalPauseSec",
+              "longestPauseSec",
+              "pauseRatio",
+              "leadingSilenceSec",
+              "trailingSilenceSec",
+              "noiseFloorDbfs",
+              "meanVolumeDbfs",
+              "volumeRangeDb",
+              "volumeStdDb"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "index",
+          "questionId",
+          "kind",
+          "question",
+          "expectedPoints",
+          "transcript",
+          "durationSec",
+          "startedAt",
+          "endedAt"
+        ]
+      }
+    },
+    "report": {
+      "type": "object",
+      "properties": {
+        "overallScore": {
+          "type": "number"
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dimensionId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "weight": {
+                "type": "number"
+              },
+              "score": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "normalized": {
+                "type": "number"
+              },
+              "comment": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "turnId": {
+                      "type": "string"
+                    },
+                    "quote": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "turnId",
+                    "quote"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "dimensionId",
+              "name",
+              "weight",
+              "score",
+              "max",
+              "normalized",
+              "comment",
+              "evidence"
+            ]
+          }
+        },
+        "turnEvaluations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "turnId": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "comment": {
+                "type": "string"
+              },
+              "missingPoints": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "evidenceQuote": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "turnId",
+              "score",
+              "max",
+              "comment",
+              "missingPoints"
+            ]
+          }
+        },
+        "strengths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "improvements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "answerCount": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "totalAnswerDurationSec": {
+              "type": "number"
+            },
+            "totalChars": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "speechRateCharsPerMin": {
+              "type": "number"
+            },
+            "fillerCount": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "fillerRatio": {
+              "type": "number"
+            },
+            "fillerWords": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "avgAnswerChars": {
+              "type": "number"
+            },
+            "audio": {
+              "type": "object",
+              "properties": {
+                "recordedTurnCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "audioTurnCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "totalAudioDurationSec": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "activeSpeechSec": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "speechRatio": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "pauseCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "totalPauseSec": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "longestPauseSec": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "pauseRatio": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "meanVolumeDbfs": {
+                  "type": "number"
+                },
+                "volumeRangeDb": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumeStdDb": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "intonation": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "meanPitchHz": {
+                          "type": "number",
+                          "minimum": 40,
+                          "maximum": 500
+                        },
+                        "pitchStdSemitones": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 48
+                        },
+                        "pitchRangeSemitones": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 96
+                        },
+                        "voicedRatio": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "voicedFrameCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "meanPitchHz",
+                        "pitchStdSemitones",
+                        "pitchRangeSemitones",
+                        "voicedRatio",
+                        "voicedFrameCount"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "recordedTurnCount",
+                "audioTurnCount",
+                "totalAudioDurationSec",
+                "activeSpeechSec",
+                "speechRatio",
+                "pauseCount",
+                "totalPauseSec",
+                "longestPauseSec",
+                "pauseRatio",
+                "meanVolumeDbfs",
+                "volumeRangeDb",
+                "volumeStdDb",
+                "intonation"
+              ]
+            }
+          },
+          "required": [
+            "answerCount",
+            "totalAnswerDurationSec",
+            "totalChars",
+            "speechRateCharsPerMin",
+            "fillerCount",
+            "fillerRatio",
+            "fillerWords",
+            "avgAnswerChars"
+          ]
+        },
+        "generatedAt": {
+          "type": "string"
+        },
+        "judgeProvider": {
+          "type": "string"
+        },
+        "judgeModel": {
+          "type": "string"
+        },
+        "rubricId": {
+          "type": "string"
+        },
+        "rubricVersion": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "turnMetrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "turnId": {
+                "type": "string"
+              },
+              "speechUnits": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "speechRateCharsPerMin": {
+                "type": "number",
+                "minimum": 0
+              },
+              "speechRateWithPausesCharsPerMin": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fillerCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "fillerRatio": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fillerWords": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "fillerSpans": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "word": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "category": {
+                      "type": "string",
+                      "enum": [
+                        "hesitation",
+                        "transition",
+                        "phrase"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end",
+                    "word",
+                    "category"
+                  ]
+                }
+              },
+              "audio": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "number",
+                    "const": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "const": "pcm-rms-v1"
+                  },
+                  "durationSec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 7200
+                  },
+                  "sampleRate": {
+                    "type": "integer",
+                    "minimum": 1000,
+                    "maximum": 384000
+                  },
+                  "activeSpeechSec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 7200
+                  },
+                  "speechRatio": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "pauseCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "totalPauseSec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 7200
+                  },
+                  "longestPauseSec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 7200
+                  },
+                  "pauseRatio": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "leadingSilenceSec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 7200
+                  },
+                  "trailingSilenceSec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 7200
+                  },
+                  "noiseFloorDbfs": {
+                    "type": "number",
+                    "minimum": -160,
+                    "maximum": 10
+                  },
+                  "meanVolumeDbfs": {
+                    "type": "number",
+                    "minimum": -160,
+                    "maximum": 10
+                  },
+                  "volumeRangeDb": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 160
+                  },
+                  "volumeStdDb": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 80
+                  },
+                  "intonation": {
+                    "type": "object",
+                    "properties": {
+                      "meanPitchHz": {
+                        "type": "number",
+                        "minimum": 40,
+                        "maximum": 500
+                      },
+                      "pitchStdSemitones": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 48
+                      },
+                      "pitchRangeSemitones": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 96
+                      },
+                      "voicedRatio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "voicedFrameCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "meanPitchHz",
+                      "pitchStdSemitones",
+                      "pitchRangeSemitones",
+                      "voicedRatio",
+                      "voicedFrameCount"
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "method",
+                  "durationSec",
+                  "sampleRate",
+                  "activeSpeechSec",
+                  "speechRatio",
+                  "pauseCount",
+                  "totalPauseSec",
+                  "longestPauseSec",
+                  "pauseRatio",
+                  "leadingSilenceSec",
+                  "trailingSilenceSec",
+                  "noiseFloorDbfs",
+                  "meanVolumeDbfs",
+                  "volumeRangeDb",
+                  "volumeStdDb"
+                ]
+              }
+            },
+            "required": [
+              "turnId",
+              "speechUnits",
+              "speechRateCharsPerMin",
+              "speechRateWithPausesCharsPerMin",
+              "fillerCount",
+              "fillerRatio",
+              "fillerWords",
+              "fillerSpans"
+            ]
+          }
+        },
+        "practicePlan": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "metric": {
+                "type": "string",
+                "enum": [
+                  "rate",
+                  "pause",
+                  "volume",
+                  "filler",
+                  "length",
+                  "intonation",
+                  "general"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "metric",
+              "title",
+              "detail"
+            ]
+          }
+        },
+        "trends": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "endedAt": {
+                "type": "string"
+              },
+              "overallScore": {
+                "type": "number"
+              },
+              "speechRateCharsPerMin": {
+                "type": "number"
+              },
+              "fillerRatio": {
+                "type": "number"
+              },
+              "pauseCount": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "longestPauseSec": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "volumeStdDb": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "pitchStdSemitones": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hasAudioAnalysis": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sessionId",
+              "title",
+              "endedAt",
+              "overallScore",
+              "speechRateCharsPerMin",
+              "fillerRatio",
+              "pauseCount",
+              "longestPauseSec",
+              "volumeStdDb",
+              "pitchStdSemitones",
+              "hasAudioAnalysis"
+            ]
+          }
+        },
+        "speechTargets": {
+          "type": "object",
+          "properties": {
+            "speechRateMin": {
+              "type": "number",
+              "minimum": 1
+            },
+            "speechRateMax": {
+              "type": "number",
+              "minimum": 1
+            },
+            "pauseMaxSec": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "pauseRatioMaxPct": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "fillerRatioMaxPer100": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "volumeStdMaxDb": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "volumeRangeMaxDb": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "pitchStdMinSemitones": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          },
+          "required": [
+            "speechRateMin",
+            "speechRateMax",
+            "pauseMaxSec",
+            "pauseRatioMaxPct",
+            "fillerRatioMaxPer100",
+            "volumeStdMaxDb",
+            "volumeRangeMaxDb",
+            "pitchStdMinSemitones"
+          ]
+        }
+      },
+      "required": [
+        "overallScore",
+        "dimensions",
+        "turnEvaluations",
+        "strengths",
+        "improvements",
+        "metrics",
+        "generatedAt",
+        "judgeProvider",
+        "rubricId",
+        "rubricVersion",
+        "notes"
+      ]
+    },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "plannerProvider": {
+          "type": "string"
+        },
+        "plannerModel": {
+          "type": "string"
+        },
+        "plannerWarning": {
+          "type": "string"
+        },
+        "strictGrounding": {
+          "type": "boolean"
+        },
+        "personaRole": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "plannerProvider",
+        "strictGrounding",
+        "personaRole"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "scenarioId",
+    "scenarioName",
+    "rubricId",
+    "rubricName",
+    "documentId",
+    "documentName",
+    "status",
+    "createdAt",
+    "updatedAt",
+    "plan",
+    "pending",
+    "turns",
+    "meta"
+  ]
+}
