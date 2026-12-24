@@ -26,7 +26,7 @@
 
 在线地址（启用 Pages 并完成首次部署后）：
 
-**<https://justice-mamo.github.io/OnCore/>**
+**<https://justicemamo.github.io/OnCore/>**
 
 ### 部署步骤
 
