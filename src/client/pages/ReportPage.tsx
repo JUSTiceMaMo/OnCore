@@ -316,6 +316,32 @@ function HighlightedTranscript({ text, spans }: { text: string; spans: FillerSpa
   return <>{nodes}</>;
 }
 
+function TurnAudio({ sessionId, file }: { sessionId: string; file: string }) {
+  const [src, setSrc] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setSrc('');
+    setFailed(false);
+    api
+      .getAudioSource(sessionId, file)
+      .then((url) => {
+        if (alive) setSrc(url);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sessionId, file]);
+
+  if (failed) return <p className="no-audio">录音加载失败，仅保留文字转写。</p>;
+  if (!src) return <p className="no-audio">正在加载录音…</p>;
+  return <audio className="turn-audio" controls preload="none" src={src} />;
+}
+
 function turnRateTone(rate: number, targets: SpeechTargets): StatusTone {
   return rateStatus(rate, targets).tone;
 }
@@ -661,6 +687,7 @@ export function ReportPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState<'md' | 'json' | ''>('');
 
   useEffect(() => {
     let alive = true;
@@ -726,6 +753,20 @@ export function ReportPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : '重答最后一轮失败');
       setBusy(false);
+    }
+  };
+
+  const exportReport = async (kind: 'md' | 'json') => {
+    if (!session || exporting) return;
+    setExporting(kind);
+    setError('');
+    try {
+      if (kind === 'md') await api.downloadSessionMarkdown(session.id);
+      else await api.downloadSessionJson(session.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '导出失败');
+    } finally {
+      setExporting('');
     }
   };
 
@@ -800,20 +841,22 @@ export function ReportPage() {
           </p>
         </div>
         <div className="button-row">
-          <a
+          <button
+            type="button"
             className="btn btn-secondary btn-small"
-            href={api.sessionMarkdownUrl(session.id)}
-            download={`${session.id}-report.md`}
+            disabled={Boolean(exporting)}
+            onClick={() => void exportReport('md')}
           >
-            导出 Markdown
-          </a>
-          <a
+            {exporting === 'md' ? '正在导出…' : '导出 Markdown'}
+          </button>
+          <button
+            type="button"
             className="btn btn-secondary btn-small"
-            href={api.sessionJsonUrl(session.id)}
-            download={`${session.id}.json`}
+            disabled={Boolean(exporting)}
+            onClick={() => void exportReport('json')}
           >
-            导出会话 JSON
-          </a>
+            {exporting === 'json' ? '正在导出…' : '导出会话 JSON'}
+          </button>
           <button type="button" className="btn btn-secondary btn-small" onClick={() => window.print()}>
             打印 / 存为 PDF
           </button>
@@ -960,7 +1003,6 @@ export function ReportPage() {
             const storedMetric = turnMetricById.get(turn.id);
             const fallbackScan = storedMetric ? null : scanFillers(turn.transcript);
             const fillerSpans = storedMetric?.fillerSpans ?? fallbackScan?.spans ?? [];
-            const audioSrc = turn.audioFile ? api.audioUrl(session.id, turn.audioFile) : null;
             return (
               <article key={turn.id} className="timeline-item">
                 <div className="timeline-marker">
@@ -1002,8 +1044,8 @@ export function ReportPage() {
                     hasAudioFile={Boolean(turn.audioFile)}
                     targets={targets}
                   />
-                  {audioSrc ? (
-                    <audio className="turn-audio" controls preload="none" src={audioSrc} />
+                  {turn.audioFile ? (
+                    <TurnAudio sessionId={session.id} file={turn.audioFile} />
                   ) : (
                     <p className="no-audio">本轮没有保存录音文件，仅保留文字转写。</p>
                   )}

@@ -8,7 +8,7 @@ import type {
   Turn,
 } from '../../shared/types.js';
 import type { ChatMessage } from '../providers/types.js';
-import { documentForPrompt } from '../document.js';
+import { documentForPrompt } from '../../shared/document.js';
 import { truncateText } from './text.js';
 
 const SAFETY_NOTE =

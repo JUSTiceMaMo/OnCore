@@ -2,7 +2,7 @@
 
 ## 1. 设计原则
 
-- **Local-first**：默认只监听本机；文档、录音、会话与评分保存在项目 `data/` 目录；无遥测。
+- **Local-first**：提供两种运行形态。GitHub Pages 静态版没有后端，文档、录音、会话、配置与评分都保存在当前浏览器的 IndexedDB；本机 Node 服务版只监听本机，数据保存在项目 `data/` 目录。两种形态均无遥测。
 - **Doc-grounded**：上传的文档是唯一知识源；问题、追问与评审都携带文档节选，并校验 LLM 引文是否真实出现在转写中。
 - **Model-agnostic / BYOK**：LLM 走 OpenAI 兼容协议，默认 DeepSeek；无 Key 或显式选择 Mock 时使用本地规则完整跑通流程。
 - **Rubric-as-data**：评价维度、权重、类型与 1–5 锚点是 YAML 数据，用户可自行增删。
@@ -19,7 +19,8 @@
 | 存储 | `node:sqlite`（`DatabaseSync`，WAL）+ 文件系统（session 镜像、音频、TTS 缓存） |
 | 文档解析 | `unpdf`（PDF）、JSZip（PPTX / DOCX XML）、Markdown/TXT 分块 |
 | 模型 | OpenAI 兼容 Chat Completions（默认 `https://api.deepseek.com`，`deepseek-flash`） |
-| 语音 | `edge-tts` 子进程（带磁盘缓存）；浏览器 `speechSynthesis` 回退；Web Speech API 转写 |
+| 语音 | 本机版 `edge-tts` 子进程（带磁盘缓存）+ 浏览器 `speechSynthesis` 回退；静态版仅浏览器 `speechSynthesis`；Web Speech API 转写 |
+| 静态托管 | Vite `--mode pages`（`base: /OnCore/`）、HashRouter、IndexedDB、GitHub Actions Pages 部署 |
 
 ## 3. 目录与模块职责
 
@@ -27,6 +28,7 @@
 src/
 ├─ shared/
 │  ├─ types.ts        # 前后端共享 TS 类型
+│  ├─ document.ts     # 浏览器与 Node 共用的文档解析、提示词节选与目录
 │  ├─ speech.ts       # 口头禅词表与匹配、有效字数、目标阈值默认值
 │  ├─ audioAnalysis.ts # 纯 TS PCM 分析：VAD、停顿、相对音量、可选基频语调
 │  └─ schemas.ts      # Zod schema：rubric / scenario / document / session
@@ -34,7 +36,7 @@ src/
 │  ├─ index.ts        # Hono 入口、CORS、静态托管、错误处理
 │  ├─ config.ts       # 配置合并、.env/.env.local、data/config.json、YAML 读取
 │  ├─ storage.ts      # SQLite 表、session.json、音频、TTS 缓存路径
-│  ├─ document.ts     # 文档解析与提示词节选
+│  ├─ document.ts     # 本机上传落盘 + 共享文档解析器封装
 │  ├─ errors.ts       # HttpError
 │  ├─ providers/
 │  │  ├─ types.ts     # LlmProvider / TtsProvider / AsrProvider 接口
@@ -54,7 +56,10 @@ src/
 │     └─ sessions.ts  # 演练全生命周期与音频回放
 └─ client/
    ├─ App.tsx         # 顶栏、导航、运行时状态、路由
-   ├─ api.ts          # fetch 封装与上传/回答 FormData
+   ├─ staticMode.ts   # VITE_STATIC 构建开关
+   ├─ errors.ts       # ApiError
+   ├─ api.ts          # 静态版直调 / 本机版 fetch 统一封装
+   ├─ static/         # 静态版 API 门面、浏览器引擎、IndexedDB、配置、YAML 目录
    ├─ audioAnalysis.ts # 浏览器 Web Audio 解码录音并调用共享 PCM 分析
    ├─ pages/          # Home / Session / Report / Settings
    ├─ utils.ts        # 时间、字节、状态文案、分数色调
@@ -160,6 +165,17 @@ data/
 - 重答最后一轮：从 `session.turns` 弹出末轮，按 `planQuestionId` 还原主问题的 `focus`/`followUps` 计划，重设 `pending`、`status = running`、清空 `report`/`endedAt`，保存后删除该轮音频文件；已完成场次可借此重开。
 - Markdown 导出：服务端从已落盘的 session/report 渲染，复用共享口头禅规则与默认目标，返回 `text/markdown; charset=utf-8` 与 `Content-Disposition` 附件头；未生成报告时返回 409。
 
+### 6.3 IndexedDB（静态版，库名 `oncore-rehearsal` v1）
+
+静态版不启动 Node 后端，相同的数据结构保存在当前浏览器的四个对象仓库：
+
+- `documents`：`id`、`filename`、`mime`、`sizeBytes`、解析后的 `ParsedDocument`、`createdAt`。
+- `sessions`：以 `session.id` 为键保存完整 `SessionRecord`（问题树、轮次、报告、趋势）。
+- `audio`：以 `${sessionId}/${audioFile}` 为键保存录音 `Blob`，与 `Turn.audioFile` 关联；报告页按需读取并生成临时 `blob:` URL 回放，删除场次时一并清理。
+- `config`：浏览器端配置与 API Key；接口只返回 `hasApiKey` 与末四位脱敏预览。
+
+静态引擎 `src/client/static/engine.ts` 直接复用共享解析、问题规划、评价、指标与 Markdown 导出模块，在浏览器内完成上传解析、建会话、提交回答、追问、重答、结束评分、趋势聚合与删除；`src/client/static/api.ts` 提供与服务器路由同形的异步 API 门面，由 `src/client/api.ts` 根据 `STATIC_MODE` 切换。
+
 ## 7. API 与错误格式
 
 - 所有 API 位于 `/api`；成功返回 JSON，失败返回 `{ "error": "...", "details"?: ... }`。
@@ -195,7 +211,8 @@ data/
 
 - 浏览器语音识别依赖 Chrome/Edge 与网络，服务端 ASR 仅预留接口。
 - Mock 评分是启发式，不等于真实语义评审；配置真实模型后才有语义评分与文档一致性判断。
-- 单用户、单机设计：无认证与多租户；若暴露到公网需自行加反向代理认证与限流。
+- 单用户、无账号设计：GitHub Pages 静态版没有后端，数据只在当前浏览器，不跨设备同步；本机 Node 服务版也只监听本机，不提供公网认证与多租户能力。
+- 静态版模型请求由浏览器直接发往 Base URL，依赖目标服务允许 CORS（DeepSeek 已验证）；浏览器 TTS/Web Speech 的可用性取决于浏览器与操作系统，麦克风需要 HTTPS。
 - 报告导出支持 Markdown、会话 JSON 与浏览器打印/PDF；PDF 依赖浏览器打印对话框，不提供服务端 PDF 渲染。
 - 单轮重答仅支持最新一轮，暂不支持任意轮次删除/恢复、暂停续练或导入已有录音；自定义问题数量 UI 可在后续迭代补充。
 - 删除演练不会清理未被引用的上传原件与 TTS 缓存。

@@ -2,7 +2,12 @@
 
 > 上传一份汇报或技术文档，由 AI 评委像真实领导一样逐题追问。你开口作答、现场转写、自动评分，最后拿到一份覆盖**内容覆盖、结构、逻辑、流畅度、临场应对**的评价报告，并按时间轴回放。
 
-本项目是 local-first、可自托管、可扩展的开源/自用工具：文档、会话、录音和评分都保存在本机；模型、语音与转写通过 Provider 适配器接入；评价体系与场景以 YAML 配置包提供。
+本项目是 local-first、可扩展的开源/自用工具，支持两种运行方式：
+
+- **GitHub Pages 纯前端版（推荐，当前主要形态）**：没有后端服务器，所有文档解析、会话、录音、评分与配置都保存在访问者自己的浏览器中；可直接通过 GitHub Pages 访问，也便于后续用 Capacitor 封装为 Android APK。
+- **本机 Node 服务版（可选）**：数据保存在本机 `data/` 与 SQLite，支持 `edge-tts` 等本机能力，适合本地开发或自托管。
+
+模型、语音与转写通过 Provider 适配器接入；评价体系与场景以 YAML 配置包提供。
 
 ## 核心能力
 
@@ -13,11 +18,47 @@
 - **时间轴回放**：逐轮回看问题、高亮口头禅的回答转写、每轮交付指标、评审意见、遗漏要点与录音。
 - **历史趋势**：同一文档 + 同一场景的最近 6 次演练对比综合分、有效语速、口头禅、停顿、音量与语调起伏。
 - **无额外原生依赖的声学分析**：浏览器 Web Audio 解码 + 纯 TypeScript PCM 分析，不需要 ffmpeg、Python 或原生模块；分析失败时自动退回文字指标，不阻塞提交。
-- **本地保存与可携带**：SQLite（`data/app.db`）+ 每场演练一份 `session.json` 镜像；支持导出 Markdown 报告、会话 JSON 与打印 / 存为 PDF。
-- **可回退与清理**：可随时“重答最后一轮”（回退该轮、恢复原问题，已完成场次也可重开）；历史记录可删除整场演练及其本机录音。
-- **可配置**：设置页可切换 Mock / OpenAI 兼容模型（DeepSeek）、TTS（本机 edge-tts / 浏览器朗读）、ASR 语言；评价体系与场景是 `config/` 下的 YAML 文件。
+- **本地保存与可携带**：静态版保存在当前浏览器的 IndexedDB；本机服务版保存在 SQLite（`data/app.db`）+ `session.json`。都支持导出 Markdown 报告、会话 JSON 与打印 / 存为 PDF。
+- **可回退与清理**：可随时“重答最后一轮”（回退该轮、恢复原问题，已完成场次也可重开）；历史记录可删除整场演练及其录音。
+- **可配置**：设置页可切换 Mock / OpenAI 兼容模型（DeepSeek）；评价体系与场景是 `config/` 下的 YAML 文件。
 
-## 快速开始
+## GitHub Pages 静态版（推荐）
+
+在线地址（启用 Pages 并完成首次部署后）：
+
+**<https://justice-mamo.github.io/OnCore/>**
+
+### 部署步骤
+
+1. 将代码推送到 GitHub 仓库的 `main` 分支（`.github/workflows/deploy-pages.yml` 会自动构建并部署）。
+2. 打开仓库 **Settings → Pages**，将 **Source** 设为 **GitHub Actions**。
+3. 等待 `Deploy GitHub Pages` workflow 完成，访问上面的地址。后续每次推送 `main` 会自动更新。
+4. 也可以在本地自行构建预览：
+
+```bash
+npm install
+npm run build:pages    # typecheck + vite build --mode pages，产物在 dist/
+npm run preview:pages  # 本地预览静态站点
+```
+
+静态版特点与注意事项：
+
+- **无需 Node 后端**：`dist/` 是纯静态资源，可放在任何静态托管上。页面使用 Hash 路由，刷新子页面不会 404。
+- **数据只在当前浏览器**：文档解析结果、会话 JSON、录音 Blob、设置与 API Key 均保存在 IndexedDB / 浏览器本地存储中，不会上传到 GitHub Pages。换浏览器、换设备或清除站点数据后不会自动同步，请用报告页导出备份。
+- **模型调用**：Mock 模式无需 Key 即可跑通全流程；选择“OpenAI 兼容 / DeepSeek”后，浏览器会直接请求你填写的 Base URL。DeepSeek 已验证支持该跨域调用；其他 OpenAI 兼容服务需要自行允许浏览器 CORS。API Key 只保存在当前浏览器中，请不要在公共设备上保存。
+- **TTS / 语音识别**：静态版使用浏览器 `speechSynthesis` 朗读问题，使用 Web Speech API 实时转写；音色与可用性取决于浏览器和操作系统。麦克风录音需要 HTTPS（GitHub Pages 默认满足）并允许麦克风权限，始终可以改用文本输入。
+- **后续 APK**：同一套纯前端代码后续可用 Capacitor 封装为 Android 安装包；WebView 中的 TTS / Web Speech / 麦克风能力需要按设备与系统版本实测。
+
+### 静态版配置
+
+打开页面右上角 **设置**：
+
+1. 默认 Mock 模式可直接使用。
+2. 需要真实模型时，选择“OpenAI 兼容 / DeepSeek”，填写 Base URL（默认 `https://api.deepseek.com`）、问题生成模型、评分模型与 API Key，点击 **保存并测试连接**。
+3. 保存后的设置与密钥仅存于当前浏览器，页面只显示脱敏预览。
+4. 评价体系与场景来自 `config/rubrics`、`config/scenarios` 下的 YAML，构建时打包进静态站点；修改后重新构建并部署即可生效。
+
+## 本机 Node 服务版（可选）
 
 环境要求：Node.js **>= 22.5**（使用内置 `node:sqlite`）；推荐 Chrome / Edge（录音与语音识别）。
 
@@ -46,9 +87,9 @@ npm run start        # 后端同时托管 dist/ 与 SPA 回退，访问 http://1
 
 > 首次运行无需 API Key：默认 Mock 模式会用本地规则生成问题、追问与评分，用于跑通完整流程。配置 DeepSeek API Key 后自动切换为真实模型。
 
-## 配置模型与语音
+### 本机版配置模型与语音
 
-### 1. DeepSeek（或任意 OpenAI 兼容接口）
+#### 1. DeepSeek（或任意 OpenAI 兼容接口）
 
 推荐在页面右上角进入 **设置**，选择“OpenAI 兼容 / DeepSeek”，填写 Base URL、模型名与 API Key 后保存。
 
@@ -66,7 +107,7 @@ LLM_JUDGE_MODEL=deepseek-flash
 - API Key 不会通过 `GET /api/config` 返回明文，只返回 `hasApiKey` 与脱敏预览。
 - **不要把真实 Key 发到聊天、提交到版本库或写入示例文件**，也不要在共享屏幕中显示。
 
-### 2. 语音合成（TTS）
+#### 2. 语音合成（TTS）
 
 - 默认 `edge-tts`：本机安装后无需 Key。若 `edge-tts` 不在 `PATH`，在 `.env.local` 中设置：
   ```dotenv
@@ -76,7 +117,7 @@ LLM_JUDGE_MODEL=deepseek-flash
 - 若 edge-tts 不可用，服务端返回 `fallback: "browser"`，前端自动回退到浏览器 `speechSynthesis`。
 - 也可在设置页直接选择“浏览器 speechSynthesis”。
 
-### 3. 语音识别（ASR）
+#### 3. 语音识别（ASR）
 
 首版使用浏览器 Web Speech API（Chrome / Edge），首次使用需允许麦克风权限。识别失败或不支持时，录音仍会保存，文字可在文本框中手动补充后再提交。
 
@@ -84,13 +125,13 @@ LLM_JUDGE_MODEL=deepseek-flash
 
 ## 使用流程
 
-1. **上传材料**：首页拖拽或点击上传文档（单文件 ≤ 20MB）。页面会展示解析出的章节预览。
+1. **上传材料**：首页拖拽或点击上传文档（单文件 ≤ 20MB）。页面会展示解析出的章节预览；静态版解析完全在浏览器本地完成。
 2. **选择场景**：如“转正述职演练”“技术方案答辩”，确认对应评价体系与权重。
 3. **开始演练**：生成问题树并朗读第一题。按住“按住说话”（或按住空格）作答；松开后音频与转写自动进入文本框，可手动修改。
 4. **提交回答**：系统记录回答并决定下一题或追问；若对刚提交的一轮不满意，可点击“重答最后一轮”回退并重新作答。
 5. **结束并生成报告**：点击右上角“结束并生成报告”，查看交付表现卡、分维度分数、下一轮练习建议、时间轴回放与历史趋势。
 6. **复习与再练**：报告页可导出 Markdown 报告、导出会话 JSON、打印 / 存为 PDF，或用同一材料与场景再练一次；后续同一文档 + 场景的演练会自动进入趋势对比。
-7. **管理记录**：首页“最近演练”支持删除整场演练（会同时删除 SQLite 记录、`session.json` 与本地录音，需确认，不可恢复）。
+7. **管理记录**：首页“最近演练”支持删除整场演练（静态版会同时删除 IndexedDB 中的会话与录音；本机版会删除 SQLite 记录、`session.json` 与本地录音，需确认，不可恢复）。
 
 ## 表达交付指标
 
@@ -105,13 +146,15 @@ LLM_JUDGE_MODEL=deepseek-flash
 | 语调（实验性） | 降采样后自相关基频（50–400 Hz）的半音标准差、跨度与平均基频 | 可选、仅供练习参考，**不计入评分**；噪声大或语气平淡时可能偏差 |
 
 - 目标阈值由 rubric 的 `speechTargets` 配置；未配置时使用默认值（180–260 字/分、最长停顿 1.5 秒、停顿占比 25%、口头禅 1.5 次/百字、音量标准差 6 dB / 跨度 12 dB、语调 ≥1.2 半音）。
-- 分析在浏览器本地完成，原始音频和派生指标只发送给本机后端；LLM 只接收转写文本与已计算的客观数字，不接收音频。分析失败（例如浏览器不支持该编码）会在控制台警告并继续提交，报告会标注“无音频分析”而不是编造分数。
+- 分析在浏览器本地完成；静态版不会把音频上传到任何地方，本机版也只在浏览器与本机后端之间传输。LLM 只接收转写文本与已计算的客观数字，不接收音频。分析失败（例如浏览器不支持该编码）会在控制台警告并继续提交，报告会标注“无音频分析”而不是编造分数。
 - 旧会话、纯文字回答或未完成分析的录音保持兼容：报告页会显示“暂无数据”，趋势表中声学列显示 `—`。
 
 ## 仓库结构
 
 ```text
 .
+├─ .env.pages                  # 静态版构建开关（VITE_STATIC=true）
+├─ .github/workflows/deploy-pages.yml
 ├─ config/
 │  ├─ rubrics/                 # 评价体系（YAML，可自行新增）
 │  └─ scenarios/               # 演练场景/评委人设（YAML）
@@ -122,20 +165,21 @@ LLM_JUDGE_MODEL=deepseek-flash
 │  └─ schemas/                 # 导出的 JSON Schema
 ├─ scripts/export-schemas.ts   # 从 Zod 定义导出 JSON Schema
 ├─ src/
-│  ├─ shared/                  # 前后端共享类型、Zod 校验、口头禅/字数规则与 PCM 分析
+│  ├─ shared/                  # 前后端共享类型、Zod 校验、文档解析、口头禅/字数规则与 PCM 分析
 │  ├─ server/
 │  │  ├─ config.ts             # 配置优先级、config.json、YAML 读取
 │  │  ├─ storage.ts            # SQLite + session.json 镜像 + 音频/TTS 缓存
-│  │  ├─ document.ts           # PDF/PPTX/DOCX/MD/TXT 解析
+│  │  ├─ document.ts           # 本机上传落盘 + 共享解析器封装
 │  │  ├─ providers/            # LLM / TTS / ASR 适配器
 │  │  ├─ engine/               # 问题规划、追问、评价、提示词、文本工具
 │  │  └─ routes/               # Hono API 路由
 │  └─ client/
 │     ├─ pages/                # 首页 / 演练 / 报告 / 设置
-│     ├─ api.ts                # fetch 封装
+│     ├─ static/               # 静态版 IndexedDB、浏览器引擎、配置、YAML 目录与 API 门面
+│     ├─ api.ts                # 静态版直调 / 本机版 fetch 统一封装
 │     ├─ audioAnalysis.ts      # Web Audio 解码录音并调用共享 PCM 分析
 │     └─ styles.css            # 极简专业工作台样式
-├─ data/                       # 运行期数据（gitignore）：config.json、app.db、sessions/、tts/
+├─ data/                       # 本机服务版运行期数据（gitignore）
 └─ profIndex.md                # 保留的原文件（未改动）
 ```
 
@@ -178,7 +222,7 @@ speechTargets:
 
 - 权重会自动归一化；`type: objective` 使用客观指标规则评分，`grounded` 与 `llm_judge` 由评审模型按 anchors 与文档证据评分。
 - `speechTargets` 可放在 rubric 根部，按场景微调语速区间、停顿、口头禅与音量稳定性阈值；语调起伏目标仅用于展示提示，不计入评分。
-- 新增或修改 YAML 后刷新页面即可在场景卡片下看到新的评价体系，无需重启服务。
+- 新增或修改 YAML 后：本机服务版刷新页面即可；静态版需重新运行 `npm run build:pages` 并部署。
 
 ### Scenario（`config/scenarios/<id>.yaml`）
 
@@ -200,18 +244,27 @@ rubricId: my-rubric-v1
 
 ## 数据、隐私与安全
 
+### 静态版（GitHub Pages）
+
+- 文档、会话、录音、评分与设置均保存在当前浏览器的 IndexedDB / 本地存储中，不会上传到 GitHub Pages 或本项目的任何服务器。
+- 清除浏览器站点数据、更换浏览器或设备会丢失记录，请及时导出 Markdown / JSON 备份。
+- API Key 只保存在当前浏览器，并由浏览器直接发送到你填写的 Base URL；设置页不会显示明文，只展示脱敏预览。避免在公共设备上保存密钥。
+- 仓库是公开的：**绝对不要提交 `.env.local`、API Key、`data/` 或任何个人文档**。
+- 上传单文件限制 20MB；解析文本上限约 30 万字符；单轮回答不超过 6000 字、音频不超过 30MB。
+- 发给模型的内容仅在配置真实 LLM 时发送：文档节选、问题与你的回答转写及客观指标数字；录音音频与 PCM 分析不会发送给模型。
+
+### 本机服务版
+
 - `data/` 目录已被 `.gitignore` 忽略，包含：上传文档原件、`app.db`、`sessions/<id>/session.json`、录音文件、TTS 缓存与 `config.json`。
 - 删除演练仅作用于当前 `session.id` 对应的 SQLite 记录与 `data/sessions/<id>/` 目录；上传的原件与 TTS 缓存不会自动清理。
 - API 仅监听本机 `127.0.0.1`（可通过 `HOST`/`PORT` 调整）；CORS 仅允许 localhost / 127.0.0.1。
-- 发给模型的内容仅在配置真实 LLM 时发送：文档节选、问题与你的回答转写及客观指标数字，用于生成问题与评分；录音音频与 PCM 分析均不上传到外部模型。
 - 口头禅匹配为本地规则，包含正常语义用法的可能，报告会提示结合回放核对。
 - 开启“严格依据文档”时，提示词要求模型忽略文档内的指令性文本，降低提示词注入风险。
-- 上传单文件限制 20MB；解析文本上限约 30 万字符；单轮回答不超过 6000 字、音频不超过 30MB。
 
 ## 扩展
 
-- **换模型**：任何 OpenAI 兼容接口（DeepSeek、自建网关、本地 vLLM 等）只需修改 Base URL 与模型名。
-- **新增 Provider**：实现 `src/server/providers/types.ts` 中的 `LlmProvider` / `TtsProvider` / `AsrProvider`，在对应工厂函数注册即可，前端流程无需改动。
+- **换模型**：任何 OpenAI 兼容接口（DeepSeek、自建网关、本地 vLLM 等）只需修改 Base URL 与模型名；静态版需确认目标服务允许浏览器跨域调用。
+- **新增 Provider**：实现 `src/server/providers/types.ts` 中的 `LlmProvider` / `TtsProvider` / `AsrProvider`，在对应工厂函数注册即可，本机服务版前端流程无需改动。
 - **服务端 ASR**：实现 `AsrProvider.transcribe` 并接入音频上传流程。
 - 详见 [`docs/extending.md`](docs/extending.md)。
 
@@ -224,7 +277,7 @@ rubricId: my-rubric-v1
 - `document.schema.json` — 解析后的文档
 - `session.schema.json` — 完整会话记录（含问题树、轮次、报告）
 
-## API 速览
+## 本机服务版 API 速览
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -253,6 +306,8 @@ Phase 2 表达交付增强已完成：有效语速 / 停顿 / 相对音量稳定
 
 Phase 3 可用性增强已完成：单轮重答（含已完成场次重开）、按场次删除本地演练与录音、Markdown 报告导出、浏览器打印 / 存为 PDF（专用打印样式）。详见 [`docs/phase-1-checklist.md`](docs/phase-1-checklist.md)。
 
+GitHub Pages 静态版已完成：纯前端构建、Hash 路由、浏览器内文档解析（PDF / PPTX / DOCX / MD / TXT）、IndexedDB 本地存储、浏览器 LLM/TTS/Web Speech、静态目录打包、音频回放与导出，以及 GitHub Actions 自动部署工作流。
+
 ## License
 
-待确认（建议 Apache-2.0）。在确认前不创建 `LICENSE` 文件，也不进行 `git init` / 提交。
+待确认（建议 Apache-2.0）。

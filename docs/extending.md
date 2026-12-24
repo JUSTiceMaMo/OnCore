@@ -2,6 +2,8 @@
 
 项目把「模型、语音合成、语音识别、评价体系、场景」都做成可替换层。大多数扩展不需要改前端。
 
+> 运行形态说明：**GitHub Pages 静态版**没有 Node 后端，模型在设置页配置并由浏览器直接请求（需目标服务允许 CORS），TTS 固定使用浏览器 `speechSynthesis`，ASR 使用 Web Speech API；修改 `config/` 下 YAML 后需重新运行 `npm run build:pages`。下文中的 `.env.local`、Provider 适配器和 `src/server/` 扩展适用于本机 Node 服务版。
+
 ## 1. 接入新的 LLM（OpenAI 兼容）
 
 如果目标服务兼容 `/chat/completions`（DeepSeek、OpenAI、Ollama、vLLM、LiteLLM 网关等）：

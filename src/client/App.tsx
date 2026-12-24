@@ -5,6 +5,7 @@ import { HomePage } from './pages/HomePage';
 import { SessionPage } from './pages/SessionPage';
 import { ReportPage } from './pages/ReportPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { STATIC_MODE } from './staticMode';
 
 function BrandMark() {
   return (
@@ -53,7 +54,7 @@ export function App() {
           </nav>
           <Link to="/settings" className={`runtime-pill ${live ? 'is-live' : 'is-mock'}`} title="点击前往设置">
             <span className="dot" />
-            {runtime ? (live ? `DeepSeek · ${runtime.llmModel}` : 'Mock 模式') : '检查服务中'}
+            {runtime ? (live ? `DeepSeek · ${runtime.llmModel}` : 'Mock 模式') : STATIC_MODE ? '读取设置中' : '检查服务中'}
           </Link>
         </div>
       </header>
@@ -78,7 +79,11 @@ export function App() {
         </Routes>
       </main>
       <footer className="app-footer">
-        <span>本地优先 · 你的文档、录音与评分只保存在这台设备上</span>
+        <span>
+          {STATIC_MODE
+            ? '本地优先 · 你的文档、录音与评分只保存在当前浏览器，不会上传到静态站点'
+            : '本地优先 · 你的文档、录音与评分只保存在这台设备上'}
+        </span>
         <span className="footer-mono">rehearsal-workbench v0.1</span>
       </footer>
     </div>

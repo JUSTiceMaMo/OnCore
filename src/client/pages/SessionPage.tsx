@@ -4,6 +4,7 @@ import type { PendingQuestion, SessionRecord } from '../../shared/types';
 import { api, ApiError } from '../api';
 import { analyzeRecordedAudio } from '../audioAnalysis';
 import { formatClock } from '../utils';
+import { STATIC_MODE } from '../staticMode';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -136,6 +137,10 @@ export function SessionPage() {
     stopSpeakingInternal();
     setTtsState('loading');
     setTtsNote('');
+    if (STATIC_MODE) {
+      fallbackSpeak(clean);
+      return;
+    }
     try {
       const res = await api.synthesizeTts(clean);
       const audio = new Audio(res.url);
@@ -415,6 +420,7 @@ export function SessionPage() {
     const recognizer = recognizerRef.current;
     recognizerRef.current = null;
     if (recognizer) {
+      recognizer.onresult = null;
       recognizer.onend = null;
       recognizer.onerror = null;
       try {
@@ -885,7 +891,7 @@ export function SessionPage() {
           <section className="side-card side-note">
             <h3>演练规则</h3>
             <p>
-              每个主问题最多追问 1 次；全部作答结束后由评委统一评分。文档、录音与评分只保存在本机。
+              每个主问题最多追问 1 次；全部作答结束后由评委统一评分。文档、录音与评分只保存在{STATIC_MODE ? '当前浏览器' : '本机'}。
             </p>
           </section>
         </aside>

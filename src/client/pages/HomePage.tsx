@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { ParsedDocument, Rubric, Scenario, SessionSummary } from '../../shared/types';
 import { api, ApiError } from '../api';
 import { formatBytes, formatDateTime, STATUS_LABEL } from '../utils';
+import { STATIC_MODE } from '../staticMode';
 
 const ACCEPT = '.pdf,.pptx,.docx,.md,.markdown,.txt';
 
@@ -104,7 +105,7 @@ export function HomePage() {
   const removeSession = async (item: SessionSummary) => {
     if (deletingId) return;
     const confirmed = window.confirm(
-      `确定删除演练“${item.title}”吗？本机保存的转写、录音与报告将一并删除，且无法恢复。`,
+      `确定删除演练“${item.title}”吗？${STATIC_MODE ? '当前浏览器' : '本机'}保存的转写、录音与报告将一并删除，且无法恢复。`,
     );
     if (!confirmed) return;
     setDeletingId(item.id);
@@ -185,7 +186,10 @@ export function HomePage() {
                 </svg>
               </span>
               <strong>{uploading ? '正在解析文档…' : '点击选择，或把文件拖到这里'}</strong>
-              <span className="dropzone-hint">支持 PDF、PPTX、DOCX、Markdown、TXT · 单文件不超过 20MB</span>
+              <span className="dropzone-hint">
+                支持 PDF、PPTX、DOCX、Markdown、TXT · 单文件不超过 20MB
+                {STATIC_MODE ? ' · 在浏览器本地解析，不会上传到服务器' : ''}
+              </span>
             </div>
           ) : (
             <div className="doc-card">
@@ -318,7 +322,7 @@ export function HomePage() {
         <div className="section-head-row">
           <div>
             <h2>最近演练</h2>
-            <p>每次演练都会完整保存在本机，可随时继续或回看。</p>
+            <p>每次演练都会完整保存在{STATIC_MODE ? '当前浏览器' : '本机'}，可随时继续或回看。</p>
           </div>
         </div>
 

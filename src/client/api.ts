@@ -11,17 +11,11 @@ import type {
   Turn,
   TurnAudioAnalysis,
 } from '../shared/types';
+import { ApiError } from './errors';
+import { STATIC_MODE } from './staticMode';
+import { staticApi } from './static/api';
 
-export class ApiError extends Error {
-  status: number;
-  details?: unknown;
-  constructor(message: string, status: number, details?: unknown) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.details = details;
-  }
-}
+export { ApiError };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -52,6 +46,47 @@ function jsonInit(method: string, body: unknown): RequestInit {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   };
+}
+
+function sessionPath(id: string): string {
+  return `/api/sessions/${encodeURIComponent(id)}`;
+}
+
+function audioPath(sessionId: string, file: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/audio/${encodeURIComponent(file)}`;
+}
+
+function triggerDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadFromServer(url: string, filename: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new ApiError('无法连接本地服务，请确认后端已启动（默认端口 8787）', 0);
+  }
+  if (!response.ok) {
+    const raw = await response.text();
+    let message = `导出失败（HTTP ${response.status}）`;
+    try {
+      const payload = JSON.parse(raw) as { error?: string };
+      if (payload.error) message = payload.error;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiError(message, response.status);
+  }
+  triggerDownload(await response.blob(), filename);
 }
 
 export interface HealthResponse {
@@ -108,28 +143,38 @@ export interface TtsSynthesisResponse {
 }
 
 export const api = {
-  health: () => request<HealthResponse>('/api/health'),
-  getCatalog: () => request<{ scenarios: Scenario[]; rubrics: Rubric[] }>('/api/catalog'),
-  getConfig: () => request<PublicAppConfig>('/api/config'),
+  health: () => (STATIC_MODE ? staticApi.health() : request<HealthResponse>('/api/health')),
+  getCatalog: () =>
+    STATIC_MODE
+      ? staticApi.getCatalog()
+      : request<{ scenarios: Scenario[]; rubrics: Rubric[] }>('/api/catalog'),
+  getConfig: () => (STATIC_MODE ? staticApi.getConfig() : request<PublicAppConfig>('/api/config')),
   updateConfig: (patch: Partial<AppConfig> | Record<string, unknown>) =>
-    request<PublicAppConfig>('/api/config', jsonInit('PUT', patch)),
-  testLlm: () => request<LlmTestResponse>('/api/config/test-llm', { method: 'POST' }),
-  testTts: () => request<TtsTestResponse>('/api/config/test-tts', { method: 'POST' }),
-  synthesizeTts: (text: string) => request<TtsSynthesisResponse>('/api/tts', jsonInit('POST', { text })),
+    STATIC_MODE
+      ? staticApi.updateConfig(patch)
+      : request<PublicAppConfig>('/api/config', jsonInit('PUT', patch)),
+  testLlm: () => (STATIC_MODE ? staticApi.testLlm() : request<LlmTestResponse>('/api/config/test-llm', { method: 'POST' })),
+  testTts: () => (STATIC_MODE ? staticApi.testTts() : request<TtsTestResponse>('/api/config/test-tts', { method: 'POST' })),
+  synthesizeTts: (text: string) =>
+    STATIC_MODE ? staticApi.synthesizeTts(text) : request<TtsSynthesisResponse>('/api/tts', jsonInit('POST', { text })),
 
   uploadDocument: (file: File) => {
+    if (STATIC_MODE) return staticApi.uploadDocument(file);
     const form = new FormData();
     form.append('file', file, file.name);
     return request<ParsedDocument>('/api/documents', { method: 'POST', body: form });
   },
-  getDocument: (id: string) => request<ParsedDocument>(`/api/documents/${encodeURIComponent(id)}`),
+  getDocument: (id: string) =>
+    STATIC_MODE ? staticApi.getDocument(id) : request<ParsedDocument>(`/api/documents/${encodeURIComponent(id)}`),
 
   createSession: (input: { documentId: string; scenarioId: string; title?: string }) =>
-    request<SessionRecord>('/api/sessions', jsonInit('POST', input)),
-  listSessions: () => request<{ sessions: SessionSummary[] }>('/api/sessions'),
-  getSession: (id: string) => request<SessionRecord>(`/api/sessions/${encodeURIComponent(id)}`),
+    STATIC_MODE ? staticApi.createSession(input) : request<SessionRecord>('/api/sessions', jsonInit('POST', input)),
+  listSessions: () =>
+    STATIC_MODE ? staticApi.listSessions() : request<{ sessions: SessionSummary[] }>('/api/sessions'),
+  getSession: (id: string) =>
+    STATIC_MODE ? staticApi.getSession(id) : request<SessionRecord>(sessionPath(id)),
   startSession: (id: string) =>
-    request<SessionRecord>(`/api/sessions/${encodeURIComponent(id)}/start`, { method: 'POST' }),
+    STATIC_MODE ? staticApi.startSession(id) : request<SessionRecord>(`${sessionPath(id)}/start`, { method: 'POST' }),
   submitAnswer: (
     id: string,
     payload: {
@@ -140,6 +185,7 @@ export const api = {
       audioAnalysis?: TurnAudioAnalysis | null;
     },
   ) => {
+    if (STATIC_MODE) return staticApi.submitAnswer(id, payload);
     const form = new FormData();
     form.append('transcript', payload.transcript);
     form.append('durationSec', String(payload.durationSec));
@@ -151,24 +197,37 @@ export const api = {
     if (payload.audioAnalysis) {
       form.append('audioAnalysis', JSON.stringify(payload.audioAnalysis));
     }
-    return request<AnswerResponse>(`/api/sessions/${encodeURIComponent(id)}/answer`, {
+    return request<AnswerResponse>(`${sessionPath(id)}/answer`, {
       method: 'POST',
       body: form,
     });
   },
   finishSession: (id: string) =>
-    request<FinishResponse>(`/api/sessions/${encodeURIComponent(id)}/finish`, { method: 'POST' }),
+    STATIC_MODE
+      ? staticApi.finishSession(id)
+      : request<FinishResponse>(`${sessionPath(id)}/finish`, { method: 'POST' }),
   retryLastAnswer: (id: string) =>
-    request<{ session: SessionRecord; removedTurnId: string }>(
-      `/api/sessions/${encodeURIComponent(id)}/retry-last`,
-      { method: 'POST' },
-    ),
+    STATIC_MODE
+      ? staticApi.retryLastAnswer(id)
+      : request<{ session: SessionRecord; removedTurnId: string }>(`${sessionPath(id)}/retry-last`, {
+          method: 'POST',
+        }),
   deleteSession: (id: string) =>
-    request<{ ok: boolean; id: string }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    STATIC_MODE
+      ? staticApi.deleteSession(id)
+      : request<{ ok: boolean; id: string }>(sessionPath(id), { method: 'DELETE' }),
 
-  audioUrl: (sessionId: string, file: string) =>
-    `/api/sessions/${encodeURIComponent(sessionId)}/audio/${encodeURIComponent(file)}`,
-  sessionJsonUrl: (sessionId: string) => `/api/sessions/${encodeURIComponent(sessionId)}`,
-  sessionMarkdownUrl: (sessionId: string) =>
-    `/api/sessions/${encodeURIComponent(sessionId)}/export.md`,
+  audioUrl: (sessionId: string, file: string) => audioPath(sessionId, file),
+  sessionJsonUrl: (sessionId: string) => sessionPath(sessionId),
+  sessionMarkdownUrl: (sessionId: string) => `${sessionPath(sessionId)}/export.md`,
+  getAudioSource: (sessionId: string, file: string) =>
+    STATIC_MODE ? staticApi.getAudioSource(sessionId, file) : Promise.resolve(audioPath(sessionId, file)),
+  downloadSessionMarkdown: (sessionId: string) =>
+    STATIC_MODE
+      ? staticApi.downloadSessionMarkdown(sessionId)
+      : downloadFromServer(`${sessionPath(sessionId)}/export.md`, `${sessionId}-report.md`),
+  downloadSessionJson: (sessionId: string) =>
+    STATIC_MODE
+      ? staticApi.downloadSessionJson(sessionId)
+      : downloadFromServer(sessionPath(sessionId), `${sessionId}.json`),
 };

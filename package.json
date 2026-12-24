@@ -12,6 +12,8 @@
     "dev:server": "tsx watch src/server/index.ts",
     "dev:web": "vite",
     "build": "npm run typecheck && vite build",
+    "build:pages": "npm run typecheck && vite build --mode pages",
+    "preview:pages": "vite preview --mode pages",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "start": "tsx src/server/index.ts",

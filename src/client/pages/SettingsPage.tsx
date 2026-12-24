@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { PublicAppConfig } from '../../shared/types';
 import { api, type LlmTestResponse, type TtsTestResponse } from '../api';
+import { STATIC_MODE } from '../staticMode';
 
 export function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -97,7 +98,7 @@ export function SettingsPage() {
       const config = await api.updateConfig(buildPatch());
       applyConfig(config);
       setApiKey('');
-      if (!silent) setSaveMsg('设置已保存到本机 data/config.json');
+      if (!silent) setSaveMsg(STATIC_MODE ? '设置已保存到当前浏览器' : '设置已保存到本机 data/config.json');
       return true;
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : '保存失败');
@@ -163,7 +164,7 @@ export function SettingsPage() {
     return (
       <div className="centered-state">
         <div className="spinner" aria-hidden="true" />
-        <p>正在读取本机设置…</p>
+        <p>正在读取设置…</p>
       </div>
     );
   }
@@ -176,7 +177,11 @@ export function SettingsPage() {
             ← 返回首页
           </Link>
           <h1>设置</h1>
-          <p className="session-sub">模型、语音与转写均在本机配置。API Key 只保存在 data/config.json 或 .env.local。</p>
+          <p className="session-sub">
+            {STATIC_MODE
+              ? '模型、语音与转写均在当前浏览器配置。API Key 只保存在当前浏览器，不会上传到静态站点。'
+              : '模型、语音与转写均在本机配置。API Key 只保存在 data/config.json 或 .env.local。'}
+          </p>
         </div>
         <div className="settings-save-area">
           {saveMsg && <span className="save-msg">{saveMsg}</span>}
@@ -234,7 +239,10 @@ export function SettingsPage() {
                 placeholder="https://api.deepseek.com"
                 onChange={(event) => setBaseUrl(event.target.value)}
               />
-              <small>会自动补全 /chat/completions；也可直接填写完整的 chat/completions 地址。</small>
+              <small>
+                会自动补全 /chat/completions；也可直接填写完整的 chat/completions 地址。
+                {STATIC_MODE ? ' 浏览器会直接请求该地址，请确认目标服务允许跨域（DeepSeek 已验证支持浏览器调用）。' : ''}
+              </small>
             </label>
 
             <label className="field">
@@ -268,8 +276,10 @@ export function SettingsPage() {
               />
               <small>
                 {hasApiKey
-                  ? `本机已保存密钥（${apiKeyPreview || '已隐藏'}）。这里留空保存不会覆盖已有 Key。`
-                  : '尚未配置密钥。可在此填写，或写入 .env.local 的 DEEPSEEK_API_KEY。请不要把 Key 发到聊天或提交到版本库。'}
+                  ? `${STATIC_MODE ? '当前浏览器' : '本机'}已保存密钥（${apiKeyPreview || '已隐藏'}）。这里留空保存不会覆盖已有 Key。`
+                  : STATIC_MODE
+                    ? '尚未配置密钥。Key 只保存在当前浏览器，并由浏览器直接发送到上方 Base URL；请不要在公共设备上保存，也不要提交到版本库。'
+                    : '尚未配置密钥。可在此填写，或写入 .env.local 的 DEEPSEEK_API_KEY。请不要把 Key 发到聊天或提交到版本库。'}
               </small>
             </label>
 
@@ -328,54 +338,67 @@ export function SettingsPage() {
           <div className="settings-card-head">
             <div>
               <h2>语音合成（TTS）</h2>
-              <p>用于朗读评委的问题。本机 edge-tts 无需 Key；失败时自动回退浏览器朗读。</p>
+              <p>
+                {STATIC_MODE
+                  ? '用于朗读评委的问题。静态网页使用浏览器 speechSynthesis，音色与可用性取决于当前浏览器和操作系统。'
+                  : '用于朗读评委的问题。本机 edge-tts 无需 Key；失败时自动回退浏览器朗读。'}
+              </p>
             </div>
-            <span className="mode-badge is-neutral">{ttsProvider === 'edge-tts' ? 'edge-tts' : '浏览器'}</span>
+            <span className="mode-badge is-neutral">{STATIC_MODE || ttsProvider === 'browser' ? '浏览器' : 'edge-tts'}</span>
           </div>
 
-          <div className="segmented" role="radiogroup" aria-label="语音合成方式">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={ttsProvider === 'edge-tts'}
-              className={ttsProvider === 'edge-tts' ? 'is-active' : ''}
-              onClick={() => setTtsProvider('edge-tts')}
-            >
-              本机 edge-tts（推荐）
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={ttsProvider === 'browser'}
-              className={ttsProvider === 'browser' ? 'is-active' : ''}
-              onClick={() => setTtsProvider('browser')}
-            >
-              浏览器 speechSynthesis
-            </button>
-          </div>
+          {STATIC_MODE ? (
+            <div className="info-box">
+              <strong>浏览器朗读</strong>
+              <p>问题会自动使用系统提供的中文语音朗读；如果浏览器不允许自动播放或没有中文语音，可点击“重听问题”再试。</p>
+            </div>
+          ) : (
+            <>
+              <div className="segmented" role="radiogroup" aria-label="语音合成方式">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={ttsProvider === 'edge-tts'}
+                  className={ttsProvider === 'edge-tts' ? 'is-active' : ''}
+                  onClick={() => setTtsProvider('edge-tts')}
+                >
+                  本机 edge-tts（推荐）
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={ttsProvider === 'browser'}
+                  className={ttsProvider === 'browser' ? 'is-active' : ''}
+                  onClick={() => setTtsProvider('browser')}
+                >
+                  浏览器 speechSynthesis
+                </button>
+              </div>
 
-          <div className="form-grid">
-            <label className="field">
-              <span>音色</span>
-              <input
-                type="text"
-                value={ttsVoice}
-                placeholder="zh-CN-YunxiNeural"
-                onChange={(event) => setTtsVoice(event.target.value)}
-              />
-              <small>例如 zh-CN-YunxiNeural（男声）、zh-CN-XiaoxiaoNeural（女声）。</small>
-            </label>
-            <label className="field">
-              <span>edge-tts 可执行文件</span>
-              <input
-                type="text"
-                value={edgeTtsBin}
-                placeholder="edge-tts"
-                onChange={(event) => setEdgeTtsBin(event.target.value)}
-              />
-              <small>可填绝对路径；本机默认已通过 .env.local 配置。</small>
-            </label>
-          </div>
+              <div className="form-grid">
+                <label className="field">
+                  <span>音色</span>
+                  <input
+                    type="text"
+                    value={ttsVoice}
+                    placeholder="zh-CN-YunxiNeural"
+                    onChange={(event) => setTtsVoice(event.target.value)}
+                  />
+                  <small>例如 zh-CN-YunxiNeural（男声）、zh-CN-XiaoxiaoNeural（女声）。</small>
+                </label>
+                <label className="field">
+                  <span>edge-tts 可执行文件</span>
+                  <input
+                    type="text"
+                    value={edgeTtsBin}
+                    placeholder="edge-tts"
+                    onChange={(event) => setEdgeTtsBin(event.target.value)}
+                  />
+                  <small>可填绝对路径；本机默认已通过 .env.local 配置。</small>
+                </label>
+              </div>
+            </>
+          )}
 
           <div className="settings-test-row">
             <button type="button" className="btn btn-secondary" disabled={testingTts} onClick={() => void testTts()}>
@@ -418,34 +441,64 @@ export function SettingsPage() {
             </label>
           </div>
 
-          <div className="info-box">
-            <strong>关于扩展 ASR 适配器</strong>
-            <p>
-              服务端已预留 AsrProvider 接口（src/server/providers/asr.ts）。如需接入 Whisper 或云端语音识别，可实现
-              transcribe 并在配置中切换，前端录音上传流程无需改动。
-            </p>
-          </div>
+          {STATIC_MODE ? (
+            <div className="info-box">
+              <strong>浏览器语音识别</strong>
+              <p>静态网页没有后端服务，回答转写直接使用浏览器 Web Speech API；必须通过 HTTPS 访问并允许麦克风权限，同时始终保留文本输入作为兜底。</p>
+            </div>
+          ) : (
+            <div className="info-box">
+              <strong>关于扩展 ASR 适配器</strong>
+              <p>
+                服务端已预留 AsrProvider 接口（src/server/providers/asr.ts）。如需接入 Whisper 或云端语音识别，可实现
+                transcribe 并在配置中切换，前端录音上传流程无需改动。
+              </p>
+            </div>
+          )}
         </section>
 
         <section className="settings-card settings-card-about">
           <h2>配置与隐私</h2>
           <ul className="about-list">
-            <li>
-              <strong>本地存储</strong>
-              <span>文档、会话 JSON、录音与评分保存在项目目录下的 data/；该目录已被 .gitignore 忽略。</span>
-            </li>
-            <li>
-              <strong>配置优先级</strong>
-              <span>.env.local / .env 提供默认值，页面保存的设置写入 data/config.json 并覆盖环境变量。</span>
-            </li>
-            <li>
-              <strong>密钥安全</strong>
-              <span>API Key 不会通过 GET /api/config 返回明文；保存时文件权限为 600。</span>
-            </li>
-            <li>
-              <strong>扩展方式</strong>
-              <span>评价体系与场景是 config/rubrics、config/scenarios 下的 YAML 文件，新增文件后刷新即可选用。</span>
-            </li>
+            {STATIC_MODE ? (
+              <>
+                <li>
+                  <strong>浏览器本地存储</strong>
+                  <span>文档解析结果、会话 JSON、录音与评分保存在当前浏览器的 IndexedDB 中；清除站点数据会一并删除，建议导出报告备份。</span>
+                </li>
+                <li>
+                  <strong>配置存储</strong>
+                  <span>页面保存的设置同样只保存在当前浏览器，不需要 .env.local、data/ 目录或后端服务。</span>
+                </li>
+                <li>
+                  <strong>密钥安全</strong>
+                  <span>API Key 不会显示明文，只保存在当前浏览器，并由浏览器直接发送到你填写的 Base URL；公共设备上请勿保存密钥。</span>
+                </li>
+                <li>
+                  <strong>扩展方式</strong>
+                  <span>评价体系与场景是 config/rubrics、config/scenarios 下的 YAML 文件；修改后重新构建并部署静态站点即可生效。</span>
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  <strong>本地存储</strong>
+                  <span>文档、会话 JSON、录音与评分保存在项目目录下的 data/；该目录已被 .gitignore 忽略。</span>
+                </li>
+                <li>
+                  <strong>配置优先级</strong>
+                  <span>.env.local / .env 提供默认值，页面保存的设置写入 data/config.json 并覆盖环境变量。</span>
+                </li>
+                <li>
+                  <strong>密钥安全</strong>
+                  <span>API Key 不会通过 GET /api/config 返回明文；保存时文件权限为 600。</span>
+                </li>
+                <li>
+                  <strong>扩展方式</strong>
+                  <span>评价体系与场景是 config/rubrics、config/scenarios 下的 YAML 文件，新增文件后刷新即可选用。</span>
+                </li>
+              </>
+            )}
           </ul>
         </section>
       </div>
