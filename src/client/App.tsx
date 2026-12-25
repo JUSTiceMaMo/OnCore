@@ -7,16 +7,6 @@ import { ReportPage } from './pages/ReportPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { STATIC_MODE } from './staticMode';
 
-function BrandMark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-    </span>
-  );
-}
-
 export function App() {
   const [runtime, setRuntime] = useState<{ llmProvider: string; llmModel: string } | null>(null);
 
@@ -37,20 +27,33 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <div className="utility-strip">
+        <div className="utility-strip-inner">
+          <span>OnCore — Rehearsal Workbench</span>
+          <span className="utility-mid">Doc-grounded · Local-first · Model-agnostic</span>
+          <span className="utility-end">
+            <span className="accent-square" aria-hidden="true" />
+            AI 评委演练
+          </span>
+        </div>
+      </div>
       <header className="app-header">
         <div className="app-header-inner">
-          <Link to="/" className="brand">
-            <BrandMark />
+          <Link to="/" className="brand" aria-label="OnCore 汇报演练工作台">
             <span className="brand-text">
-              <strong>汇报演练工作台</strong>
-              <small>Rehearsal Workbench</small>
+              <strong>
+                oncore<span className="brand-square" aria-hidden="true" />
+              </strong>
+              <small>汇报演练工作台 · Rehearsal Workbench</small>
             </span>
           </Link>
           <nav className="main-nav" aria-label="主导航">
             <NavLink to="/" end>
-              演练
+              <span className="nav-num">01</span>演练
             </NavLink>
-            <NavLink to="/settings">设置</NavLink>
+            <NavLink to="/settings">
+              <span className="nav-num">02</span>设置
+            </NavLink>
           </nav>
           <Link to="/settings" className={`runtime-pill ${live ? 'is-live' : 'is-mock'}`} title="点击前往设置">
             <span className="dot" />

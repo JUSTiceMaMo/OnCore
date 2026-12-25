@@ -307,7 +307,7 @@ function buildMockStrengthsAndImprovements(
     );
   }
   if (!audio && metrics.answerCount > 0) {
-    improvements.push('本次缺少可分析的录音，建议下次按住说话作答，以获取有效语速、停顿与音量稳定性反馈。');
+    improvements.push('本次缺少可分析的录音，建议下次使用语音作答，以获取有效语速、停顿与音量稳定性反馈。');
   }
   if (improvements.length < 2) {
     improvements.push('回答时主动加入文档中的具体数据或例子，让观点更有说服力。');

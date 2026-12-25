@@ -76,7 +76,7 @@ src/
                                       │
               ┌───────────────────────┴───────────────────────┐
               ▼                                               ▼
-         TTS 朗读 pending 问题                          按住说话录音 + 转写
+         TTS 朗读 pending 问题                          点击说话录音 + 转写
               │                                               │
               └──────────────▶ 提交回答（转写 + 时长 + 音频 + 本地分析）◀─┘
                                       │ 浏览器 Web Audio 解码 → analyzePcm
@@ -190,10 +190,10 @@ data/
 - **SessionPage**
   - 进入 `ready` 状态自动 `POST /start` 并朗读 `pending` 问题。
   - TTS：先请求 `/api/tts` 播放；被浏览器自动播放策略阻止时提示“点击重听问题”；其他失败回退 `speechSynthesis`。
-  - 录音：`MediaRecorder` 候选 MIME 依次尝试 `audio/webm;codecs=opus` → `audio/webm` → `audio/mp4` → `audio/ogg;codecs=opus`；优先请求关闭 `echoCancellation` / `noiseSuppression` / `autoGainControl`（失败则回退 `audio: true`），以保留真实停顿和相对音量；`onstop` 生成 Blob；松开后若音频编码完成中显示“正在整理录音”。
+  - 录音：`MediaRecorder` 候选 MIME 依次尝试 `audio/webm;codecs=opus` → `audio/webm` → `audio/mp4` → `audio/ogg;codecs=opus`；优先请求关闭 `echoCancellation` / `noiseSuppression` / `autoGainControl`（失败则回退 `audio: true`），以保留真实停顿和相对音量；`onstop` 生成 Blob；结束后若音频编码完成中显示“正在整理录音”。
   - 提交前：若存在录音，用 `OfflineAudioContext(1,1,16000)` 解码（不支持的编码回退 `AudioContext`），混为单声道后调用共享 `analyzePcm`；解码/分析失败返回 `null`，提交按钮显示“正在分析录音…”，不阻塞回答保存。
-  - 转写：Web Speech API `continuous + interimResults`；异常分类提示（未授权 / 网络 / 其他）；`onend` 在仍按住时自动重启；始终允许手动编辑文本。
-  - 指针/键盘：按钮使用 Pointer Events + `setPointerCapture`，空格键按住说话（忽略输入框内输入）。
+  - 转写：Web Speech API `continuous + interimResults`；异常分类提示（未授权 / 网络 / 其他）；自动重启前先提交当前会话已识别的文本，结束后等待 `stop()` 的最后一条结果再冻结转写，避免丢失尾句；支持上下文偏置（`SpeechRecognitionPhrase`，浏览器支持时生效）；始终允许手动编辑文本。
+  - 交互：点击按钮或按空格键切换开始/结束录音（忽略输入框内输入），无需按住。
   - 状态机：`busy` 防重复提交；`finalizing` 等 `MediaRecorder.onstop`；提交后清空本轮输入与音频。
   - 重答最后一轮：侧栏按钮二次确认后调用 `/retry-last`，清空本轮转写/录音/分析状态并朗读服务端恢复的 `pending` 问题。
 - **ReportPage**

@@ -123,11 +123,25 @@ export function HomePage() {
   return (
     <div className="home-page">
       <section className="hero">
+        <div className="hero-guides" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
         <p className="eyebrow">DOC-GROUNDED REHEARSAL</p>
         <h1>
           把你的材料，练成一场
           <br />
-          经得起追问的汇报。
+          经得起追问的汇报<span className="accent">.</span>
         </h1>
         <p className="hero-sub">
           上传你的汇报或技术文档，由 AI 评委像真实领导一样逐题追问。开口作答、现场转写、自动评分，

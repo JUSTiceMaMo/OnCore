@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PendingQuestion, SessionRecord } from '../../shared/types';
 import { api, ApiError } from '../api';
@@ -25,6 +25,7 @@ interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  phrases?: unknown[];
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
@@ -33,6 +34,9 @@ interface SpeechRecognitionLike {
   abort: () => void;
 }
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+interface SpeechRecognitionPhraseCtor {
+  new (phrase: string, boost?: number): unknown;
+}
 
 function getSpeechRecognition(): SpeechRecognitionCtor | null {
   if (typeof window === 'undefined') return null;
@@ -41,6 +45,35 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
     webkitSpeechRecognition?: SpeechRecognitionCtor;
   };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+function getSpeechRecognitionPhrase(): SpeechRecognitionPhraseCtor | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { SpeechRecognitionPhrase?: SpeechRecognitionPhraseCtor };
+  return typeof w.SpeechRecognitionPhrase === 'function' ? w.SpeechRecognitionPhrase : null;
+}
+
+/**
+ * Contextual biasing (Chrome 139+): tell the recognizer which domain terms are
+ * likely to appear in the answer so it prefers them over acoustically similar
+ * words. Older browsers simply ignore this.
+ */
+function applyContextPhrases(recognizer: SpeechRecognitionLike, terms: string[]): void {
+  const PhraseCtor = getSpeechRecognitionPhrase();
+  if (!PhraseCtor) return;
+  const unique = Array.from(
+    new Set(
+      terms
+        .map((term) => term.replace(/\s+/g, ' ').trim())
+        .filter((term) => term.length >= 2 && term.length <= 30),
+    ),
+  ).slice(0, 24);
+  if (unique.length === 0) return;
+  try {
+    recognizer.phrases = unique.map((term) => new PhraseCtor(term, 5));
+  } catch {
+    // ignore: feature is experimental and optional
+  }
 }
 
 function errorText(error: unknown, fallback: string): string {
@@ -62,6 +95,7 @@ export function SessionPage() {
   const [transcript, setTranscript] = useState('');
   const [recording, setRecording] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
+  const [asrFinishing, setAsrFinishing] = useState(false);
   const [recordSec, setRecordSec] = useState(0);
   const [lastDuration, setLastDuration] = useState(0);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -81,8 +115,15 @@ export function SessionPage() {
   const chunksRef = useRef<Blob[]>([]);
   const recognizerRef = useRef<SpeechRecognitionLike | null>(null);
   const baseTextRef = useRef('');
+  // Text finalized across automatic recognizer restarts (Chrome ends a
+  // continuous session after silence or ~60s; results reset on restart).
+  const committedTextRef = useRef('');
   const finalTextRef = useRef('');
   const interimTextRef = useRef('');
+  const asrStoppingRef = useRef(false);
+  const asrFatalRef = useRef(false);
+  const asrFinalizeTimerRef = useRef<number | null>(null);
+  const asrRestartTimerRef = useRef<number | null>(null);
   const recordingStartRef = useRef<number | null>(null);
   const recordStartedAtRef = useRef<string | undefined>(undefined);
   const timerRef = useRef<number | null>(null);
@@ -169,12 +210,35 @@ export function SessionPage() {
     }
   };
 
+  const clearAsrTimers = () => {
+    if (asrFinalizeTimerRef.current !== null) {
+      window.clearTimeout(asrFinalizeTimerRef.current);
+      asrFinalizeTimerRef.current = null;
+    }
+    if (asrRestartTimerRef.current !== null) {
+      window.clearTimeout(asrRestartTimerRef.current);
+      asrRestartTimerRef.current = null;
+    }
+  };
+
+  const composeTranscript = () =>
+    `${baseTextRef.current}${committedTextRef.current}${finalTextRef.current}${interimTextRef.current}`;
+
+  const resetAsrText = () => {
+    committedTextRef.current = '';
+    finalTextRef.current = '';
+    interimTextRef.current = '';
+  };
+
   const clearMedia = () => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
+    clearAsrTimers();
     recordingRef.current = false;
+    asrStoppingRef.current = false;
+    asrFatalRef.current = false;
     const recognizer = recognizerRef.current;
     recognizerRef.current = null;
     if (recognizer) {
@@ -187,6 +251,7 @@ export function SessionPage() {
         // ignore
       }
     }
+    resetAsrText();
     const recorder = mediaRecorderRef.current;
     mediaRecorderRef.current = null;
     if (recorder && recorder.state !== 'inactive') {
@@ -203,6 +268,7 @@ export function SessionPage() {
       streamRef.current = null;
     }
     recordingStartRef.current = null;
+    setAsrFinishing(false);
   };
 
   // Load or start the session once.
@@ -257,8 +323,36 @@ export function SessionPage() {
     setShowHints(false);
   }, [pending?.id]);
 
+  const finalizeAsr = () => {
+    if (asrFinalizeTimerRef.current !== null) {
+      window.clearTimeout(asrFinalizeTimerRef.current);
+      asrFinalizeTimerRef.current = null;
+    }
+    if (asrRestartTimerRef.current !== null) {
+      window.clearTimeout(asrRestartTimerRef.current);
+      asrRestartTimerRef.current = null;
+    }
+    const recognizer = recognizerRef.current;
+    recognizerRef.current = null;
+    asrStoppingRef.current = false;
+    if (recognizer) {
+      recognizer.onresult = null;
+      recognizer.onend = null;
+      recognizer.onerror = null;
+      try {
+        recognizer.abort();
+      } catch {
+        // ignore
+      }
+    }
+    const combined = composeTranscript();
+    resetAsrText();
+    setTranscript(combined);
+    setAsrFinishing(false);
+  };
+
   const startRecording = async () => {
-    if (recordingRef.current || busy || finalizing) return;
+    if (recordingRef.current || busy || finalizing || asrFinishing) return;
     if (!session || session.status === 'finished' || !session.pending) return;
 
     setRecordError('');
@@ -274,14 +368,17 @@ export function SessionPage() {
       return;
     }
 
+    clearAsrTimers();
     recordingRef.current = true;
     setRecording(true);
+    setAsrFinishing(false);
     setRecordSec(0);
     setAudioBlob(null);
     setLastDuration(0);
     baseTextRef.current = transcript;
-    finalTextRef.current = '';
-    interimTextRef.current = '';
+    resetAsrText();
+    asrStoppingRef.current = false;
+    asrFatalRef.current = false;
 
     let stream: MediaStream | null = null;
     if (hasRecorder) {
@@ -362,6 +459,11 @@ export function SessionPage() {
         recognizer.lang = 'zh-CN';
         recognizer.continuous = true;
         recognizer.interimResults = true;
+        // Bias recognition toward the terms this question is likely to contain.
+        applyContextPhrases(recognizer, [
+          ...(pending?.expectedPoints ?? []),
+          pending?.focus ?? '',
+        ]);
         recognizer.onresult = (event) => {
           let finals = '';
           let interim = '';
@@ -374,32 +476,46 @@ export function SessionPage() {
           }
           finalTextRef.current = finals;
           interimTextRef.current = interim;
-          setTranscript(`${baseTextRef.current}${finals}${interim}`);
+          setTranscript(composeTranscript());
         };
         recognizer.onerror = (event) => {
-          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-            setAsrWarning('浏览器语音识别未获授权，可松开后手动补充文字。');
-          } else if (event.error === 'network') {
-            setAsrWarning('实时转写服务不可用（网络），可松开后手动补充文字。');
-          } else if (event.error && event.error !== 'no-speech' && event.error !== 'aborted') {
-            setAsrWarning('实时转写暂时中断，可松开后手动补充文字。');
+          const code = event.error ?? '';
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            asrFatalRef.current = true;
+            setAsrWarning('浏览器语音识别未获授权，可结束录音后手动补充文字。');
+          } else if (code === 'audio-capture') {
+            asrFatalRef.current = true;
+            setAsrWarning('未检测到可用的麦克风，可结束录音后手动输入文字。');
+          } else if (code === 'network') {
+            asrFatalRef.current = true;
+            setAsrWarning('实时转写服务不可用（网络），可结束录音后手动补充文字。');
+          } else if (code && code !== 'no-speech' && code !== 'aborted') {
+            setAsrWarning('实时转写暂时中断，可结束录音后手动补充文字。');
           }
         };
         recognizer.onend = () => {
-          if (!recordingRef.current) return;
-          window.setTimeout(() => {
-            if (!recordingRef.current) return;
+          if (!recordingRef.current || asrStoppingRef.current) return;
+          // Chrome resets `results` when a new recognition session starts, so
+          // keep what this session already heard before restarting.
+          committedTextRef.current += finalTextRef.current + interimTextRef.current;
+          finalTextRef.current = '';
+          interimTextRef.current = '';
+          setTranscript(composeTranscript());
+          if (asrFatalRef.current) return;
+          asrRestartTimerRef.current = window.setTimeout(() => {
+            asrRestartTimerRef.current = null;
+            if (!recordingRef.current || asrFatalRef.current || recognizerRef.current !== recognizer) return;
             try {
               recognizer.start();
             } catch {
               // ignore restart errors
             }
-          }, 120);
+          }, 80);
         };
         recognizerRef.current = recognizer;
         recognizer.start();
       } catch {
-        setAsrWarning('实时转写不可用，可松开后手动补充文字。');
+        setAsrWarning('实时转写不可用，可结束录音后手动补充文字。');
       }
     }
   };
@@ -416,25 +532,40 @@ export function SessionPage() {
     const elapsedSec = recordingStartRef.current !== null ? (Date.now() - recordingStartRef.current) / 1000 : 0;
     recordingStartRef.current = null;
     setRecordSec(elapsedSec);
+    if (elapsedSec > 0.2) setLastDuration(Math.round(elapsedSec * 10) / 10);
+
+    if (asrRestartTimerRef.current !== null) {
+      window.clearTimeout(asrRestartTimerRef.current);
+      asrRestartTimerRef.current = null;
+    }
 
     const recognizer = recognizerRef.current;
-    recognizerRef.current = null;
     if (recognizer) {
-      recognizer.onresult = null;
-      recognizer.onend = null;
-      recognizer.onerror = null;
+      // Let the recognizer flush its last phrase: `stop()` emits the final
+      // result and then `onend`; only then freeze the transcript.
+      asrStoppingRef.current = true;
+      setAsrFinishing(true);
+      recognizer.onend = () => finalizeAsr();
+      recognizer.onerror = (event) => {
+        const code = event.error ?? '';
+        if (code && code !== 'no-speech' && code !== 'aborted') {
+          setAsrWarning('实时转写已结束，可在文本框中手动补充或修改文字。');
+        }
+      };
+      if (asrFinalizeTimerRef.current !== null) {
+        window.clearTimeout(asrFinalizeTimerRef.current);
+      }
+      asrFinalizeTimerRef.current = window.setTimeout(() => finalizeAsr(), 1200);
       try {
         recognizer.stop();
       } catch {
-        // ignore
+        finalizeAsr();
       }
+    } else {
+      const combined = composeTranscript();
+      resetAsrText();
+      setTranscript(combined);
     }
-
-    const combined = `${baseTextRef.current}${finalTextRef.current}${interimTextRef.current}`;
-    finalTextRef.current = '';
-    interimTextRef.current = '';
-    setTranscript(combined);
-    if (elapsedSec > 0.2) setLastDuration(Math.round(elapsedSec * 10) / 10);
 
     const recorder = mediaRecorderRef.current;
     mediaRecorderRef.current = null;
@@ -455,43 +586,48 @@ export function SessionPage() {
     }
   };
 
-  const startRecordingRef = useRef<() => void>(() => undefined);
-  const stopRecordingRef = useRef<() => void>(() => undefined);
-  startRecordingRef.current = () => {
-    void startRecording();
+  const toggleRecording = () => {
+    if (busy || finalizing || asrFinishing) return;
+    if (recordingRef.current) {
+      stopRecording();
+    } else {
+      void startRecording();
+    }
   };
-  stopRecordingRef.current = stopRecording;
+  const toggleRecordingRef = useRef<() => void>(() => undefined);
+  toggleRecordingRef.current = toggleRecording;
 
-  // Space bar hold-to-talk (ignored while typing in inputs).
+  // Space bar toggles recording (ignored while typing or when a native
+  // control such as the talk button itself already handles Space).
   useEffect(() => {
-    const isTypingTarget = (target: EventTarget | null) => {
+    const isInteractiveTarget = (target: EventTarget | null) => {
       const el = target as HTMLElement | null;
       if (!el) return false;
-      return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable;
+      return (
+        el.tagName === 'TEXTAREA' ||
+        el.tagName === 'INPUT' ||
+        el.tagName === 'BUTTON' ||
+        el.tagName === 'SELECT' ||
+        el.tagName === 'A' ||
+        el.isContentEditable
+      );
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || event.repeat || isTypingTarget(event.target)) return;
+      if (event.code !== 'Space' || event.repeat || isInteractiveTarget(event.target)) return;
       event.preventDefault();
-      startRecordingRef.current();
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || isTypingTarget(event.target)) return;
-      event.preventDefault();
-      stopRecordingRef.current();
+      toggleRecordingRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
     };
   }, []);
 
   const handleSubmit = async () => {
-    if (!session || busy || recording || finalizing) return;
+    if (!session || busy || recording || finalizing || asrFinishing) return;
     const text = transcript.trim();
     if (!text) {
-      setRecordError('还没有回答内容：请按住按钮说话，或直接在文本框中输入。');
+      setRecordError('还没有回答内容：请点击“开始说话”录音，或直接在文本框中输入。');
       return;
     }
     setBusy(true);
@@ -517,8 +653,7 @@ export function SessionPage() {
       setAudioBlob(null);
       setLastDuration(0);
       baseTextRef.current = '';
-      finalTextRef.current = '';
-      interimTextRef.current = '';
+      resetAsrText();
       recordStartedAtRef.current = undefined;
       setRecordSec(0);
       if (res.nextQuestion && !res.done) {
@@ -558,7 +693,7 @@ export function SessionPage() {
   };
 
   const handleRetryLast = async () => {
-    if (!session || busy || retrying || recording || finalizing || session.turns.length === 0) return;
+    if (!session || busy || retrying || recording || finalizing || asrFinishing || session.turns.length === 0) return;
     const confirmed = window.confirm(
       '将移除最后一轮作答（含录音）并回到该问题重新回答，当前未提交的文字也会清空。确定继续吗？',
     );
@@ -575,8 +710,7 @@ export function SessionPage() {
       setLastDuration(0);
       setRecordSec(0);
       baseTextRef.current = '';
-      finalTextRef.current = '';
-      interimTextRef.current = '';
+      resetAsrText();
       recordStartedAtRef.current = undefined;
       setShowHints(false);
       setTtsNote('');
@@ -588,28 +722,6 @@ export function SessionPage() {
     } finally {
       setRetrying(false);
     }
-  };
-
-  const onTalkPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (busy || finalizing) return;
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // ignore
-    }
-    void startRecording();
-  };
-  const onTalkPointerUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    try {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId);
-      }
-    } catch {
-      // ignore
-    }
-    stopRecording();
   };
 
   if (loading) {
@@ -746,7 +858,7 @@ export function SessionPage() {
                       <span className="rec-dot" />
                       正在聆听 {formatClock(recordSec)}
                     </span>
-                  ) : finalizing ? (
+                  ) : finalizing || asrFinishing ? (
                     <span className="rec-indicator">正在整理录音…</span>
                   ) : audioBlob ? (
                     <span className="rec-done">已录制 {lastDuration.toFixed(1)} 秒音频</span>
@@ -757,32 +869,30 @@ export function SessionPage() {
                   className="answer-input"
                   value={transcript}
                   rows={7}
-                  placeholder="按住下方按钮开始说话，转写结果会实时出现在这里；也可以直接输入或修改文字。"
+                  placeholder="点击「开始说话」开始录音，再点一次结束；转写结果会实时出现在这里，也可以直接输入或修改文字。"
                   onChange={(event) => setTranscript(event.target.value)}
-                  disabled={recording || busy || finalizing}
+                  disabled={recording || busy || finalizing || asrFinishing}
                 />
 
                 <div className="answer-toolbar">
                   <button
                     type="button"
                     className={`talk-button ${recording ? 'is-recording' : ''}`}
-                    onPointerDown={onTalkPointerDown}
-                    onPointerUp={onTalkPointerUp}
-                    onPointerCancel={onTalkPointerUp}
-                    onContextMenu={(event) => event.preventDefault()}
-                    disabled={busy || finalizing}
+                    onClick={toggleRecording}
+                    aria-pressed={recording}
+                    disabled={busy || finalizing || asrFinishing}
                   >
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                       <rect x="9" y="3" width="6" height="11" rx="3" />
                       <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7" strokeLinecap="round" />
                     </svg>
-                    {recording ? '松开结束' : finalizing ? '处理录音…' : '按住说话'}
+                    {recording ? '结束说话' : finalizing || asrFinishing ? '处理录音…' : '开始说话'}
                   </button>
                   <div className="talk-meta">
-                    <span>按住按钮或空格键说话，松开后自动转写；录音会随回答一并保存，并在本机分析语速、停顿与音量稳定性。</span>
+                    <span>点击「开始说话」或按空格键开始录音，再点一次结束；录音会随回答一并保存，并在本机分析语速、停顿与音量稳定性。</span>
                     <span>
                       {asrSupported
-                        ? '实时语音转写由浏览器提供（推荐 Chrome / Edge）'
+                        ? '实时语音转写由浏览器提供（推荐 Chrome / Edge，靠近麦克风、减少环境噪音可提高识别准确度）'
                         : '当前浏览器不支持实时转写，请直接输入文字回答'}
                     </span>
                     {asrWarning && <span className="warn-text">{asrWarning}</span>}
@@ -791,7 +901,7 @@ export function SessionPage() {
                     type="button"
                     className="btn btn-primary"
                     onClick={() => void handleSubmit()}
-                    disabled={busy || recording || finalizing || !transcript.trim()}
+                    disabled={busy || recording || finalizing || asrFinishing || !transcript.trim()}
                   >
                     {analyzing ? '正在分析录音…' : busy ? '评委思考中…' : '提交回答'}
                   </button>
@@ -880,7 +990,7 @@ export function SessionPage() {
                   type="button"
                   className="btn btn-ghost btn-small retry-turn-btn"
                   onClick={() => void handleRetryLast()}
-                  disabled={busy || retrying || recording || finalizing}
+                  disabled={busy || retrying || recording || finalizing || asrFinishing}
                 >
                   {retrying ? '正在回退…' : '重答最后一轮'}
                 </button>
