@@ -139,30 +139,29 @@ export function HomePage() {
         </div>
         <p className="eyebrow">DOC-GROUNDED REHEARSAL</p>
         <h1>
-          把你的材料，练成一场
+          让每一句话，
           <br />
-          经得起追问的汇报<span className="accent">.</span>
+          经得起追问<span className="accent">.</span>
         </h1>
         <p className="hero-sub">
-          上传你的汇报或技术文档，由 AI 评委像真实领导一样逐题追问。开口作答、现场转写、自动评分，
-          最后拿到一份覆盖内容、结构、逻辑、流畅度与临场应对的评价报告，并按时间轴回放。
+          上传一份文档，像真实汇报那样被逐题追问。答完，回看你的表达和评分。
         </p>
         <div className="hero-steps" aria-label="使用流程">
-          <span><b>01</b> 上传唯一知识源</span>
-          <span><b>02</b> 开口演练与追问</span>
-          <span><b>03</b> 多维报告与回放</span>
+          <span><b>01</b> 上传文档</span>
+          <span><b>02</b> 回答追问</span>
+          <span><b>03</b> 查看报告</span>
         </div>
       </section>
 
       {catalogError && <div className="alert alert-error">{catalogError}</div>}
 
-      <div className="home-grid">
+      <div className="home-grid" id="start">
         <section className="panel">
           <div className="panel-head">
             <span className="step-index">01</span>
             <div>
-              <h2>上传汇报材料</h2>
-              <p>你的文档是本次演练唯一的事实来源。</p>
+              <h2>上传材料</h2>
+              <p>上传你要讲的文档。</p>
             </div>
           </div>
 
@@ -252,8 +251,8 @@ export function HomePage() {
           <div className="panel-head">
             <span className="step-index">02</span>
             <div>
-              <h2>选择演练场景</h2>
-              <p>场景决定评委的角色、追问风格与评价体系。</p>
+              <h2>选择场景</h2>
+              <p>不同场景，评委和评分标准不同。</p>
             </div>
           </div>
 
@@ -328,15 +327,15 @@ export function HomePage() {
           >
             {creating ? '正在生成问题树…' : '开始演练 →'}
           </button>
-          {!document && <p className="field-note">先上传一份文档，再开始生成问题。</p>}
+          {!document && <p className="field-note">先上传一份文档。</p>}
         </section>
       </div>
 
-      <section className="history-section">
+      <section className="history-section" id="history">
         <div className="section-head-row">
           <div>
             <h2>最近演练</h2>
-            <p>每次演练都会完整保存在{STATIC_MODE ? '当前浏览器' : '本机'}，可随时继续或回看。</p>
+            <p>练过的，都在这里。</p>
           </div>
         </div>
 
@@ -346,7 +345,7 @@ export function HomePage() {
         ) : sessions.length === 0 ? (
           <div className="empty-inline">
             <strong>还没有演练记录</strong>
-            <span>上传一份材料，开始你的第一次开口练习。</span>
+            <span>上传一份文档，开始第一次练习。</span>
           </div>
         ) : (
           <div className="session-list">
