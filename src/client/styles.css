@@ -6086,19 +6086,21 @@ body::before {
 }
 
 .hero-glow--1 {
-  width: 640px;
-  height: 640px;
-  left: -260px;
-  top: -240px;
+  width: min(640px, 100%);
+  aspect-ratio: 1;
+  height: auto;
+  left: 0;
+  top: 0;
   background: radial-gradient(closest-side, rgba(143, 163, 126, 0.42), rgba(143, 163, 126, 0));
   animation: glow-drift-1 10s ease-in-out infinite alternate;
 }
 
 .hero-glow--2 {
-  width: 560px;
-  height: 560px;
-  right: -260px;
-  bottom: -300px;
+  width: min(560px, 100%);
+  aspect-ratio: 1;
+  height: auto;
+  right: 0;
+  bottom: 0;
   background: radial-gradient(closest-side, rgba(201, 111, 74, 0.22), rgba(201, 111, 74, 0));
   animation: glow-drift-2 12s ease-in-out infinite alternate;
 }
@@ -6261,7 +6263,7 @@ body::before {
 .badge-spin {
   position: absolute;
   z-index: 3;
-  left: -2%;
+  left: 0;
   top: 0;
   width: 112px;
   height: 112px;
@@ -6304,14 +6306,14 @@ body::before {
 }
 
 .chip-one {
-  top: 6%;
-  right: -2%;
+  top: 4%;
+  right: 0;
   animation: chip-float 4s ease-in-out infinite;
 }
 
 .chip-two {
-  bottom: 8%;
-  left: -3%;
+  bottom: 4%;
+  left: 0;
   animation: chip-float 4.8s ease-in-out infinite reverse;
 }
 
@@ -8008,13 +8010,13 @@ body::before {
 
 @keyframes glow-drift-1 {
   to {
-    transform: translate(40px, 30px) scale(1.05);
+    transform: translate(24px, 18px) scale(1.03);
   }
 }
 
 @keyframes glow-drift-2 {
   to {
-    transform: translate(-30px, -20px) scale(1.04);
+    transform: translate(-18px, -12px) scale(1.03);
   }
 }
 
@@ -8241,7 +8243,7 @@ body::before {
     width: 86px;
     height: 86px;
     left: 0;
-    top: -2%;
+    top: 0;
   }
 
   .chip {
