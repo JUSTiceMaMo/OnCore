@@ -5468,7 +5468,7 @@ body {
 /* ======================================================================
    Organic / botanical motion theme
    Warm cream + deep foliage ink + terracotta clay, asymmetric rounded
-   cards, blurred glows, floating chips, marquee and scroll-reveal motion.
+   cards, blurred glows, floating chips and scroll-reveal motion.
    ====================================================================== */
 :root {
   --cream: #f1ebdd;
@@ -6348,61 +6348,12 @@ body::before {
   color: var(--muted);
 }
 
-/* ---------- Marquee ---------- */
-.marquee-band {
-  margin: 0 calc(50% - 50vw);
-  padding: 16px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  background: rgba(250, 246, 236, 0.55);
-  overflow: hidden;
-}
-
-.marquee-track {
-  display: flex;
-  width: max-content;
-  animation: marquee-scroll 36s linear infinite;
-  will-change: transform;
-}
-
-.marquee-band:hover .marquee-track {
-  animation-play-state: paused;
-}
-
-.marquee-half {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-
-.m-group {
-  display: inline-flex;
-  align-items: center;
-}
-
-.m-item {
-  font-family: var(--font-display);
-  font-size: clamp(1.12rem, 1.75vw, 1.5rem);
-  font-style: italic;
-  font-weight: 420;
-  letter-spacing: -0.01em;
-  color: rgba(35, 61, 44, 0.82);
-  white-space: nowrap;
-}
-
-.m-leaf {
-  flex: none;
-  margin: 0 clamp(20px, 3vw, 38px);
-  color: var(--clay);
-  font-size: 18px;
-}
-
 /* ---------- Home panels ---------- */
 .home-grid {
   gap: 24px;
   align-items: start;
   border-bottom: 0;
-  padding-top: 56px;
+  padding-top: 0;
 }
 
 .panel,
@@ -8067,15 +8018,6 @@ body::before {
   }
 }
 
-@keyframes marquee-scroll {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
 @keyframes blob-breathe {
   0%,
   100% {
@@ -8195,7 +8137,7 @@ body::before {
   .home-grid {
     grid-template-columns: 1fr;
     gap: 20px;
-    padding-top: 40px;
+    padding-top: 0;
   }
 
   .panel,
@@ -8331,10 +8273,6 @@ body::before {
     left: 0;
   }
 
-  .marquee-band {
-    padding: 12px 0;
-  }
-
   .panel,
   .panel + .panel {
     padding: 22px 18px;
@@ -8422,7 +8360,6 @@ body::before {
   .hero-mic,
   .chip,
   .badge-spin > svg,
-  .marquee-track,
   .hero-glow {
     animation: none !important;
   }

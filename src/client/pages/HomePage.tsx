@@ -270,21 +270,6 @@ export function HomePage() {
         </div>
       </section>
 
-      <div className="marquee-band" aria-hidden="true">
-        <div className="marquee-track">
-          {[0, 1].map((half) => (
-            <div className="marquee-half" key={half}>
-              {['上传文档', '逐题追问', '开口作答', '即时评分', '时间轴回放', '历史趋势'].map((item) => (
-                <span className="m-group" key={item}>
-                  <span className="m-item">{item}</span>
-                  <span className="m-leaf">✦</span>
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
       {catalogError && <div className="alert alert-error">{catalogError}</div>}
 
       <div className="home-grid" id="start">
