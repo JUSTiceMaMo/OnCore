@@ -120,38 +120,170 @@ export function HomePage() {
     }
   };
 
+  const scrollToSection = (id: string) => {
+    window.document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <div className="home-page">
       <section className="hero">
-        <div className="hero-guides" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </div>
-        <p className="eyebrow">HELLO, I'M ONCORE</p>
-        <h1>
-          你好，我是 OnCore
-          <br />
-          先讲给我听<span className="accent">.</span>
-        </h1>
-        <p className="hero-sub">
-          你说，我来听。哪里没讲清，我会直接问。
-        </p>
-        <div className="hero-steps" aria-label="使用流程">
-          <span><b>01</b> 给我一份文档</span>
-          <span><b>02</b> 回答我的追问</span>
-          <span><b>03</b> 看看哪里还能更好</span>
+        <div className="hero-glow hero-glow--1" aria-hidden="true" />
+        <div className="hero-glow hero-glow--2" aria-hidden="true" />
+        <div className="hero-grid">
+          <div className="hero-copy">
+            <p className="eyebrow">OnCore · 汇报演练工作台</p>
+            <h1 className="hero-title">
+              你好，我是 <em className="hero-em">OnCore</em>
+              <br />
+              先讲给我听.
+            </h1>
+            <p className="hero-lede">你说，我来听。哪里没讲清，我会直接问。</p>
+            <div className="hero-cta">
+              <button type="button" className="btn btn-primary" onClick={() => scrollToSection('start')}>
+                开始演练 <span aria-hidden="true">→</span>
+              </button>
+              <Link to="/settings" className="btn btn-ghost">
+                模型设置
+              </Link>
+            </div>
+            <ul className="hero-trust">
+              <li>上传文档，逐题追问</li>
+              <li>开口作答，自动评分</li>
+              <li>时间轴回放与历史趋势</li>
+            </ul>
+          </div>
+
+          <div className="hero-stage">
+            <div className="badge-spin" aria-hidden="true">
+              <svg viewBox="0 0 120 120">
+                <defs>
+                  <path id="badgePath" d="M60,60 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0" />
+                </defs>
+                <text fontFamily="system-ui, sans-serif" fontSize="8" fontWeight="600" letterSpacing=".9" fill="#233D2C">
+                  <textPath href="#badgePath">DOC-GROUNDED · REHEARSAL WORKBENCH · ONCORE ·</textPath>
+                </text>
+              </svg>
+              <span className="badge-core" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+                  <path d="M5 18.5C5 11 10 5 19.5 4.5 19 14 13.5 19 6.5 19c-1 0-1.5-.2-1.5-.5z" />
+                </svg>
+              </span>
+            </div>
+
+            <svg className="hero-art" viewBox="0 0 560 600" role="img" aria-label="OnCore 汇报演练插画">
+              <defs>
+                <linearGradient id="blobG" x1="0" y1="1" x2="1" y2="0">
+                  <stop offset="0" stopColor="#94A880" />
+                  <stop offset=".55" stopColor="#BAC5A5" />
+                  <stop offset="1" stopColor="#DDD6B5" />
+                </linearGradient>
+                <linearGradient id="micG" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stopColor="#4F6B54" />
+                  <stop offset="1" stopColor="#233D2C" />
+                </linearGradient>
+                <path id="leaf" d="M0 0 C 20 -22, 52 -22, 72 0 C 52 22, 20 22, 0 0 Z" />
+              </defs>
+
+              <g className="hero-blob">
+                <path
+                  d="M92 316 C 82 196, 182 78, 306 84 C 430 90, 512 178, 494 306 C 476 434, 366 540, 246 526 C 146 514, 102 424, 92 316 Z"
+                  fill="url(#blobG)"
+                />
+                <path
+                  d="M126 420 C 176 384, 372 372, 458 430 C 452 492, 366 556, 268 554 C 186 552, 128 492, 126 420 Z"
+                  fill="#FAF6EC"
+                  opacity=".28"
+                />
+              </g>
+
+              <circle cx="428" cy="172" r="44" fill="#C96F4A" className="hero-sun" />
+              <circle cx="428" cy="172" r="44" fill="none" stroke="#FAF6EC" strokeOpacity=".35" strokeDasharray="2 6" />
+              <ellipse cx="286" cy="514" rx="118" ry="17" fill="#233D2C" opacity=".16" />
+
+              <g className="sprig sprig-left">
+                <path d="M214 500 C 186 426, 200 342, 246 258" fill="none" stroke="#4F6B54" strokeWidth="4" strokeLinecap="round" />
+                <use href="#leaf" transform="translate(200 456) rotate(-52) scale(1.85)" fill="#5F7C63" />
+                <use href="#leaf" transform="translate(206 404) rotate(34) scale(1.9)" fill="#7E9273" />
+                <use href="#leaf" transform="translate(208 360) rotate(-48) scale(1.65)" fill="#6C8769" />
+                <use href="#leaf" transform="translate(222 312) rotate(36) scale(1.6)" fill="#8FA37E" />
+                <use href="#leaf" transform="translate(236 274) rotate(-42) scale(1.25)" fill="#5F7C63" />
+              </g>
+              <g className="sprig sprig-right">
+                <path d="M362 500 C 392 430, 410 348, 438 270" fill="none" stroke="#4F6B54" strokeWidth="4" strokeLinecap="round" />
+                <use href="#leaf" transform="translate(368 458) rotate(-24) scale(1.8)" fill="#8FA37E" />
+                <use href="#leaf" transform="translate(386 408) rotate(50) scale(1.8)" fill="#6C8769" />
+                <use href="#leaf" transform="translate(400 358) rotate(-26) scale(1.55)" fill="#7E9273" />
+                <use href="#leaf" transform="translate(416 312) rotate(52) scale(1.45)" fill="#9CAF88" />
+                <use href="#leaf" transform="translate(432 278) rotate(4) scale(1.1)" fill="#5F7C63" />
+              </g>
+
+              <g fill="none" strokeLinecap="round">
+                <path className="wave" d="M196 236 C 172 254, 172 288, 196 306" stroke="#C96F4A" strokeWidth="6" />
+                <path className="wave wave-delay-1" d="M166 212 C 130 244, 130 298, 166 330" stroke="#C96F4A" strokeWidth="4" opacity=".7" />
+                <path className="wave wave-delay-2" d="M364 236 C 388 254, 388 288, 364 306" stroke="#C96F4A" strokeWidth="6" />
+                <path className="wave wave-delay-3" d="M394 212 C 430 244, 430 298, 394 330" stroke="#C96F4A" strokeWidth="4" opacity=".7" />
+              </g>
+
+              <g className="hero-mic">
+                <rect x="250" y="150" width="60" height="128" rx="30" fill="url(#micG)" />
+                <rect x="263" y="166" width="12" height="86" rx="6" fill="#fff" opacity=".18" />
+                <path d="M218 262 a62 62 0 0 0 124 0" fill="none" stroke="#233D2C" strokeWidth="10" strokeLinecap="round" />
+                <line x1="280" y1="326" x2="280" y2="376" stroke="#233D2C" strokeWidth="10" strokeLinecap="round" />
+                <line x1="236" y1="380" x2="324" y2="380" stroke="#233D2C" strokeWidth="10" strokeLinecap="round" />
+              </g>
+
+              <g className="hero-label" transform="translate(196 438)">
+                <rect width="168" height="62" rx="18" fill="#FAF6EC" opacity=".96" />
+                <text x="84" y="27" textAnchor="middle" fontFamily="Georgia, serif" fontSize="24" fontWeight="600" letterSpacing="-.5" fill="#233D2C">
+                  OnCore
+                </text>
+                <text x="84" y="46" textAnchor="middle" fontFamily="system-ui, sans-serif" fontSize="9.5" letterSpacing="2" fill="#7A6B4F">
+                  先讲给我听
+                </text>
+                <circle cx="146" cy="16" r="4" fill="#C96F4A" />
+              </g>
+            </svg>
+
+            <div className="chip chip-one">
+              <span className="chip-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M12 3v18M7 8v8M17 8v8M3 11v2M21 11v2" />
+                </svg>
+              </span>
+              <span>
+                <strong>220 字/分</strong>
+                <span className="chip-sub">有效语速</span>
+              </span>
+            </div>
+            <div className="chip chip-two">
+              <span className="chip-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z" />
+                </svg>
+              </span>
+              <span>
+                <strong>追问 1/1</strong>
+                <span className="chip-sub">每个问题最多追问一次</span>
+              </span>
+            </div>
+          </div>
         </div>
       </section>
+
+      <div className="marquee-band" aria-hidden="true">
+        <div className="marquee-track">
+          {[0, 1].map((half) => (
+            <div className="marquee-half" key={half}>
+              {['上传文档', '逐题追问', '开口作答', '即时评分', '时间轴回放', '历史趋势'].map((item) => (
+                <span className="m-group" key={item}>
+                  <span className="m-item">{item}</span>
+                  <span className="m-leaf">✦</span>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
 
       {catalogError && <div className="alert alert-error">{catalogError}</div>}
 
