@@ -120,53 +120,49 @@ export function HomePage() {
     }
   };
 
-  const scrollToSection = (id: string) => {
-    window.document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   return (
     <div className="home-page">
-      <section className="hero mimo-hero">
-        <h1 className="hero-greeting">你好，我是 OnCore</h1>
-        <p className="hero-tagline">
-          先讲给我听<span className="hero-cursor" aria-hidden="true">_</span>
+      <section className="hero">
+        <div className="hero-guides" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
+        <p className="eyebrow">DOC-GROUNDED REHEARSAL</p>
+        <h1>
+          把你的材料，练成一场
+          <br />
+          经得起追问的汇报<span className="accent">.</span>
+        </h1>
+        <p className="hero-sub">
+          上传你的汇报或技术文档，由 AI 评委像真实领导一样逐题追问。开口作答、现场转写、自动评分，
+          最后拿到一份覆盖内容、结构、逻辑、流畅度与临场应对的评价报告，并按时间轴回放。
         </p>
-        <div className="hero-actions">
-          <button type="button" className="pill pill-dark" onClick={() => scrollToSection('start')}>
-            开始演练 <span aria-hidden="true">→</span>
-          </button>
-          <Link to="/settings" className="pill pill-outline">
-            模型设置 <span aria-hidden="true">→</span>
-          </Link>
-          <button type="button" className="pill pill-outline" onClick={() => scrollToSection('history')}>
-            演练记录 <span aria-hidden="true">→</span>
-          </button>
-        </div>
         <div className="hero-steps" aria-label="使用流程">
-          <span><b>01</b> 上传文档</span>
-          <span><b>02</b> 回答追问</span>
-          <span><b>03</b> 查看报告</span>
+          <span><b>01</b> 上传唯一知识源</span>
+          <span><b>02</b> 开口演练与追问</span>
+          <span><b>03</b> 多维报告与回放</span>
         </div>
-      </section>
-
-      <section className="hero-visual" aria-label="OnCore 汇报演练工作台">
-        <span className="hero-visual-kicker">REHEARSAL WORKBENCH</span>
-        <span className="hero-visual-word" aria-hidden="true">OnCore</span>
-        <span className="hero-visual-caption">汇报演练工作台</span>
-        <button type="button" className="pill pill-glass" onClick={() => scrollToSection('start')}>
-          开始练习 <span aria-hidden="true">↓</span>
-        </button>
       </section>
 
       {catalogError && <div className="alert alert-error">{catalogError}</div>}
 
-      <div className="home-grid" id="start">
+      <div className="home-grid">
         <section className="panel">
           <div className="panel-head">
             <span className="step-index">01</span>
             <div>
-              <h2>上传材料</h2>
-              <p>上传你要讲的文档。</p>
+              <h2>上传汇报材料</h2>
+              <p>你的文档是本次演练唯一的事实来源。</p>
             </div>
           </div>
 
@@ -256,8 +252,8 @@ export function HomePage() {
           <div className="panel-head">
             <span className="step-index">02</span>
             <div>
-              <h2>选择场景</h2>
-              <p>不同场景，评委和评分标准不同。</p>
+              <h2>选择演练场景</h2>
+              <p>场景决定评委的角色、追问风格与评价体系。</p>
             </div>
           </div>
 
@@ -332,15 +328,15 @@ export function HomePage() {
           >
             {creating ? '正在生成问题树…' : '开始演练 →'}
           </button>
-          {!document && <p className="field-note">先上传一份文档。</p>}
+          {!document && <p className="field-note">先上传一份文档，再开始生成问题。</p>}
         </section>
       </div>
 
-      <section className="history-section" id="history">
+      <section className="history-section">
         <div className="section-head-row">
           <div>
             <h2>最近演练</h2>
-            <p>练过的，都在这里。</p>
+            <p>每次演练都会完整保存在{STATIC_MODE ? '当前浏览器' : '本机'}，可随时继续或回看。</p>
           </div>
         </div>
 
@@ -350,7 +346,7 @@ export function HomePage() {
         ) : sessions.length === 0 ? (
           <div className="empty-inline">
             <strong>还没有演练记录</strong>
-            <span>上传一份文档，开始第一次练习。</span>
+            <span>上传一份材料，开始你的第一次开口练习。</span>
           </div>
         ) : (
           <div className="session-list">
