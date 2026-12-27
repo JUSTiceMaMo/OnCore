@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { ParsedDocument, Rubric, Scenario, SessionSummary } from '../../shared/types';
+import type { ParsedDocument, SessionSummary } from '../../shared/types';
 import { api, ApiError } from '../api';
 import { formatBytes, formatDateTime, STATUS_LABEL } from '../utils';
 import { STATIC_MODE } from '../staticMode';
@@ -10,17 +10,13 @@ const ACCEPT = '.pdf,.pptx,.docx,.md,.markdown,.txt';
 export function HomePage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [scenarios, setScenarios] = useState<Scenario[]>([]);
-  const [rubrics, setRubrics] = useState<Rubric[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState('');
 
   const [document, setDocument] = useState<ParsedDocument | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [dragging, setDragging] = useState(false);
 
-  const [scenarioId, setScenarioId] = useState('');
+  const [prompt, setPrompt] = useState('');
   const [title, setTitle] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -32,36 +28,21 @@ export function HomePage() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.getCatalog(), api.listSessions()])
-      .then(([catalog, sessionRes]) => {
-        if (!alive) return;
-        setScenarios(catalog.scenarios);
-        setRubrics(catalog.rubrics);
-        setScenarioId((prev) => prev || catalog.scenarios[0]?.id || '');
-        setSessions(sessionRes.sessions);
+    api
+      .listSessions()
+      .then((sessionRes) => {
+        if (alive) setSessions(sessionRes.sessions);
       })
       .catch((error) => {
-        if (!alive) return;
-        setCatalogError(error instanceof Error ? error.message : '加载配置包失败');
+        if (alive) setListError(error instanceof Error ? error.message : '读取本地记录失败');
       })
       .finally(() => {
-        if (!alive) return;
-        setCatalogLoading(false);
-        setSessionsLoading(false);
+        if (alive) setSessionsLoading(false);
       });
     return () => {
       alive = false;
     };
   }, []);
-
-  const selectedScenario = useMemo(
-    () => scenarios.find((item) => item.id === scenarioId) ?? null,
-    [scenarios, scenarioId],
-  );
-  const selectedRubric = useMemo(
-    () => rubrics.find((item) => item.id === selectedScenario?.rubricId) ?? null,
-    [rubrics, selectedScenario],
-  );
 
   const handleFile = useCallback(async (file: File | undefined | null) => {
     if (!file) return;
@@ -86,13 +67,13 @@ export function HomePage() {
   };
 
   const start = async () => {
-    if (!document || !selectedScenario || creating) return;
+    if (!document || creating) return;
     setCreating(true);
     setCreateError('');
     try {
       const session = await api.createSession({
         documentId: document.id,
-        scenarioId: selectedScenario.id,
+        prompt: prompt.trim() || undefined,
         title: title.trim() || undefined,
       });
       navigate(`/sessions/${session.id}`);
@@ -198,41 +179,20 @@ export function HomePage() {
               </g>
             </svg>
 
-            <div className="hero-stage-bottom">
-              <div className="mic-medallion" aria-hidden="true">
-                <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="23" y="8" width="18" height="30" rx="9" fill="currentColor" stroke="none" />
-                  <path d="M15 29a17 17 0 0 0 34 0" />
-                  <path d="M32 46v9M21 55h22" />
-                </svg>
-              </div>
-
-              <div className="hero-stage-cards">
-                <div className="hero-label-card">
-                  <strong>OnCore</strong>
-                  <span>先讲给我听</span>
-                  <i className="label-dot" aria-hidden="true" />
-                </div>
-                <div className="chip hero-chip">
-                  <span className="chip-ic" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                      <path d="M12 3v18M7 8v8M17 8v8M3 11v2M21 11v2" />
-                    </svg>
-                  </span>
-                  <span>
-                    <strong>220 字/分</strong>
-                    <span className="chip-sub">有效语速</span>
-                  </span>
-                </div>
-              </div>
+            <div className="hero-stage-caption">
+              <p className="hero-stage-name">
+                OnCore<span>先讲给我听</span>
+              </p>
+              <p className="hero-stage-meta">
+                <strong>220 字/分</strong>
+                <span>有效语速</span>
+              </p>
             </div>
           </div>
         </div>
       </section>
 
-      {catalogError && <div className="alert alert-error">{catalogError}</div>}
-
-      <div className="home-grid" id="start">
+      <div className="home-grid single" id="start">
         <section className="panel">
           <div className="panel-head">
             <span className="step-index">01</span>
@@ -322,66 +282,18 @@ export function HomePage() {
           )}
 
           {uploadError && <div className="alert alert-error">{uploadError}</div>}
-        </section>
 
-        <section className="panel">
-          <div className="panel-head">
-            <span className="step-index">02</span>
-            <div>
-              <h2>选择场景</h2>
-              <p>挑一个最像你要面对的场景。</p>
-            </div>
-          </div>
-
-          {catalogLoading ? (
-            <div className="skeleton-block">正在加载场景与评价体系…</div>
-          ) : (
-            <div className="scenario-list" role="radiogroup" aria-label="演练场景">
-              {scenarios.map((scenario) => {
-                const active = scenario.id === scenarioId;
-                return (
-                  <button
-                    key={scenario.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`scenario-option ${active ? 'is-active' : ''}`}
-                    onClick={() => setScenarioId(scenario.id)}
-                  >
-                    <span className="radio-dot" aria-hidden="true" />
-                    <span className="scenario-body">
-                      <span className="scenario-title-row">
-                        <strong>{scenario.name}</strong>
-                        <span className="tag">{scenario.persona.role}</span>
-                      </span>
-                      <span className="scenario-desc">{scenario.description}</span>
-                      <span className="scenario-foot">
-                        {scenario.questionCount} 个主问题 · 每个主问题最多追问 1 次
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {selectedRubric && (
-            <div className="rubric-preview">
-              <div className="rubric-head">
-                <span>评价体系</span>
-                <strong>{selectedRubric.name}</strong>
-                <small>v{selectedRubric.version}</small>
-              </div>
-              <div className="weight-row">
-                {selectedRubric.dimensions.map((dim) => (
-                  <span key={dim.id} className="weight-chip" title={dim.description}>
-                    {dim.name}
-                    <b>{Math.round(dim.weight * 100)}%</b>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+          <label className="field">
+            <span>补充说明（可选）</span>
+            <textarea
+              className="prompt-input"
+              value={prompt}
+              rows={3}
+              maxLength={600}
+              placeholder="例如：这是一次技术方案答辩，评委是架构师，重点追问选型理由、性能指标和风险。"
+              onChange={(event) => setPrompt(event.target.value)}
+            />
+          </label>
 
           <label className="field">
             <span>本次演练标题（可选）</span>
@@ -389,7 +301,7 @@ export function HomePage() {
               type="text"
               value={title}
               maxLength={60}
-              placeholder={selectedScenario ? `${selectedScenario.name} · ${document?.filename ?? '我的材料'}` : ''}
+              placeholder={document ? `${document.filename.replace(/\.[^.]+$/, '')} · 演练` : '可留空'}
               onChange={(event) => setTitle(event.target.value)}
             />
           </label>
@@ -399,12 +311,14 @@ export function HomePage() {
           <button
             type="button"
             className="btn btn-primary btn-large btn-block"
-            disabled={!document || !selectedScenario || creating}
+            disabled={!document || creating}
             onClick={() => void start()}
           >
-            {creating ? '正在生成问题树…' : '开始演练 →'}
+            {creating ? 'AI 正在匹配评委…' : '开始演练 →'}
           </button>
-          {!document && <p className="field-note">先给我一份文档。</p>}
+          <p className="field-note auto-note">
+            {!document ? '先给我一份文档。' : 'AI 会根据文档和补充说明自动匹配评委与评分标准。'}
+          </p>
         </section>
       </div>
 

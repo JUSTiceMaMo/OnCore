@@ -341,6 +341,14 @@ export interface SessionMeta {
   plannerWarning?: string;
   strictGrounding: boolean;
   personaRole: string;
+  /** Scenario snapshot resolved by AI or config, kept so custom scenarios stay runnable. */
+  scenarioSnapshot?: Scenario;
+  /** User-provided hint used to auto-detect the scenario. */
+  scenarioPrompt?: string;
+  /** Why the scenario was chosen. */
+  scenarioReason?: string;
+  /** True when the scenario was auto-detected instead of explicitly selected. */
+  scenarioAuto?: boolean;
 }
 
 export interface SessionRecord {

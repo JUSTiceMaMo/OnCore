@@ -264,6 +264,10 @@ export const sessionMetaSchema = z.object({
   plannerWarning: z.string().optional(),
   strictGrounding: z.boolean(),
   personaRole: z.string(),
+  scenarioSnapshot: scenarioSchema.optional(),
+  scenarioPrompt: z.string().optional(),
+  scenarioReason: z.string().optional(),
+  scenarioAuto: z.boolean().optional(),
 });
 
 export const sessionRecordSchema = z.object({

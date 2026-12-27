@@ -116,7 +116,7 @@ export const staticApi = {
     guard<ParsedDocument>(() => staticEngine.uploadDocument(file)),
   getDocument: (id: string) => guard<ParsedDocument>(() => staticEngine.getDocument(id)),
 
-  createSession: (input: { documentId: string; scenarioId: string; title?: string }) =>
+  createSession: (input: { documentId: string; prompt?: string; title?: string }) =>
     guard<SessionRecord>(() => staticEngine.createSession(input)),
   listSessions: () => guard<{ sessions: SessionSummary[] }>(() => staticEngine.listSessions()),
   getSession: (id: string) => guard<SessionRecord>(() => staticEngine.getSession(id)),

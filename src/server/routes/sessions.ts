@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { Hono } from 'hono';
-import type { Scenario } from '../../shared/types.js';
-import { findRubric, findScenario, getConfig } from '../config.js';
+import type { Rubric, Scenario } from '../../shared/types.js';
+import { findRubric, findScenario, getConfig, listRubrics, listScenarios } from '../config.js';
 import { HttpError } from '../errors.js';
 import {
   deleteSession,
@@ -19,6 +19,7 @@ import {
   retryLastAnswer,
   submitAnswer,
 } from '../engine/rehearsal.js';
+import { detectScenario } from '../engine/scenarioDetector.js';
 
 export const sessionRoutes = new Hono();
 
@@ -39,7 +40,7 @@ function requireSession(id: string) {
 
 /** Scenario packs may be edited between sessions; keep old sessions runnable. */
 function resolveScenarioForSession(session: ReturnType<typeof requireSession>): Scenario {
-  const scenario = findScenario(session.scenarioId);
+  const scenario = session.meta.scenarioSnapshot ?? findScenario(session.scenarioId);
   if (scenario) return scenario;
   return {
     id: session.scenarioId,
@@ -58,29 +59,62 @@ function resolveScenarioForSession(session: ReturnType<typeof requireSession>): 
 }
 
 sessionRoutes.post('/sessions', async (c) => {
-  let body: { documentId?: unknown; scenarioId?: unknown; title?: unknown };
+  let body: { documentId?: unknown; scenarioId?: unknown; prompt?: unknown; title?: unknown };
   try {
     body = (await c.req.json()) as typeof body;
   } catch {
     throw new HttpError(400, '请求体必须是 JSON');
   }
   const documentId = typeof body.documentId === 'string' ? body.documentId.trim() : '';
+  if (!documentId) throw new HttpError(400, '缺少 documentId');
   const scenarioId = typeof body.scenarioId === 'string' ? body.scenarioId.trim() : '';
-  if (!documentId || !scenarioId) throw new HttpError(400, '缺少 documentId 或 scenarioId');
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1200) : '';
 
   const document = getDocument(documentId);
   if (!document) throw new HttpError(404, '找不到该文档，请重新上传');
-  const scenario = findScenario(scenarioId);
-  if (!scenario) throw new HttpError(404, '找不到该演练场景');
-  const rubric = findRubric(scenario.rubricId);
-  if (!rubric) throw new HttpError(500, `场景引用的评价体系 ${scenario.rubricId} 不存在`);
+
+  const config = getConfig();
+  let scenario: Scenario;
+  let rubric: Rubric;
+  let scenarioReason = '';
+  let scenarioAuto = false;
+
+  if (scenarioId) {
+    // Backwards compatibility for explicit scenario selection.
+    const explicitScenario = findScenario(scenarioId);
+    if (!explicitScenario) throw new HttpError(404, '找不到该演练场景');
+    const explicitRubric = findRubric(explicitScenario.rubricId);
+    if (!explicitRubric) throw new HttpError(500, `场景引用的评价体系 ${explicitScenario.rubricId} 不存在`);
+    scenario = explicitScenario;
+    rubric = explicitRubric;
+  } else {
+    let detected;
+    try {
+      detected = await detectScenario({
+        document,
+        scenarios: listScenarios(),
+        rubrics: listRubrics(),
+        prompt,
+        config,
+      });
+    } catch (error) {
+      throw new HttpError(500, error instanceof Error ? error.message : '无法识别演练场景');
+    }
+    scenario = detected.scenario;
+    rubric = detected.rubric;
+    scenarioReason = detected.reason;
+    scenarioAuto = true;
+  }
 
   const session = await createRehearsalSession({
     document,
     scenario,
     rubric,
-    config: getConfig(),
+    config,
     title: typeof body.title === 'string' ? body.title : undefined,
+    scenarioPrompt: prompt,
+    scenarioReason,
+    scenarioAuto,
   });
   return c.json(session, 201);
 });

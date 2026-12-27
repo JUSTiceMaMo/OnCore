@@ -22,11 +22,12 @@ import { createLlmProvider, parseJsonLoose } from '../../server/providers/llm.js
 import { evaluateSession } from '../../server/engine/evaluator.js';
 import { followUpMessages } from '../../server/engine/prompts.js';
 import { buildQuestionPlan } from '../../server/engine/questionPlanner.js';
+import { detectScenario } from '../../server/engine/scenarioDetector.js';
 import { coverageOfPoints, truncateText } from '../../server/engine/text.js';
 import { renderSessionMarkdown } from '../../server/engine/exportMarkdown.js';
 import { extensionForMime, newId, staticDb } from './db.js';
 import { StaticHttpError } from './errors.js';
-import { findStaticRubric, findStaticScenario } from './catalog.js';
+import { findStaticRubric, findStaticScenario, listStaticRubrics, listStaticScenarios } from './catalog.js';
 import { getStaticConfig } from './config.js';
 
 function toPendingMain(question: PlannedQuestion): PendingQuestion {
@@ -48,7 +49,7 @@ function requireSession(session: SessionRecord | null): SessionRecord {
 
 /** Scenario packs may be edited between sessions; keep old sessions runnable. */
 function resolveScenarioForSession(session: SessionRecord): Scenario {
-  const scenario = findStaticScenario(session.scenarioId);
+  const scenario = session.meta.scenarioSnapshot ?? findStaticScenario(session.scenarioId);
   if (scenario) return scenario;
   return {
     id: session.scenarioId,
@@ -170,19 +171,36 @@ export const staticEngine = {
     return doc;
   },
 
-  async createSession(input: { documentId: string; scenarioId: string; title?: string }): Promise<SessionRecord> {
+  async createSession(input: { documentId: string; prompt?: string; title?: string }): Promise<SessionRecord> {
     const documentId = input.documentId.trim();
-    const scenarioId = input.scenarioId.trim();
-    if (!documentId || !scenarioId) throw new StaticHttpError(400, '缺少 documentId 或 scenarioId');
+    if (!documentId) throw new StaticHttpError(400, '缺少 documentId');
 
     const document = await staticDb.getDocument(documentId);
     if (!document) throw new StaticHttpError(404, '找不到该文档，请重新上传');
-    const scenario = findStaticScenario(scenarioId);
-    if (!scenario) throw new StaticHttpError(404, '找不到该演练场景');
-    const rubric = findStaticRubric(scenario.rubricId);
-    if (!rubric) throw new StaticHttpError(500, `场景引用的评价体系 ${scenario.rubricId} 不存在`);
-
     const config = await getStaticConfig();
+    const prompt = (input.prompt ?? '').trim().slice(0, 1200);
+
+    let scenario: Scenario;
+    let rubric: Rubric;
+    let scenarioReason = '';
+    let scenarioAuto = false;
+
+    try {
+      const detected = await detectScenario({
+        document,
+        scenarios: listStaticScenarios(),
+        rubrics: listStaticRubrics(),
+        prompt,
+        config,
+      });
+      scenario = detected.scenario;
+      rubric = detected.rubric;
+      scenarioReason = detected.reason;
+      scenarioAuto = true;
+    } catch (error) {
+      throw new StaticHttpError(500, error instanceof Error ? error.message : '无法识别演练场景');
+    }
+
     const planResult = await buildQuestionPlan({ document, scenario, rubric, config });
     if (planResult.plan.length === 0) {
       throw new StaticHttpError(422, '未能生成有效的问题列表，请检查文档内容');
@@ -213,6 +231,10 @@ export const staticEngine = {
         plannerWarning: planResult.warning,
         strictGrounding: scenario.strictGrounding ?? config.llm.strictGrounding,
         personaRole: scenario.persona.role,
+        scenarioSnapshot: scenario,
+        scenarioPrompt: prompt || undefined,
+        scenarioReason: scenarioReason || undefined,
+        scenarioAuto,
       },
     };
 

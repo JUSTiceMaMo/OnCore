@@ -730,7 +730,7 @@ export function ReportPage() {
     try {
       const next = await api.createSession({
         documentId: session.documentId,
-        scenarioId: session.scenarioId,
+        prompt: session.meta.scenarioPrompt,
       });
       navigate(`/sessions/${next.id}`);
     } catch (err) {

@@ -167,7 +167,7 @@ export const api = {
   getDocument: (id: string) =>
     STATIC_MODE ? staticApi.getDocument(id) : request<ParsedDocument>(`/api/documents/${encodeURIComponent(id)}`),
 
-  createSession: (input: { documentId: string; scenarioId: string; title?: string }) =>
+  createSession: (input: { documentId: string; prompt?: string; title?: string }) =>
     STATIC_MODE ? staticApi.createSession(input) : request<SessionRecord>('/api/sessions', jsonInit('POST', input)),
   listSessions: () =>
     STATIC_MODE ? staticApi.listSessions() : request<{ sessions: SessionSummary[] }>('/api/sessions'),

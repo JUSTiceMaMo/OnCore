@@ -43,6 +43,9 @@ export async function createRehearsalSession(params: {
   rubric: Rubric;
   config: AppConfig;
   title?: string;
+  scenarioPrompt?: string;
+  scenarioReason?: string;
+  scenarioAuto?: boolean;
 }): Promise<SessionRecord> {
   const { document, scenario, rubric, config } = params;
   if (!rubric) throw new HttpError(404, '找不到场景对应的评价体系（Rubric）');
@@ -77,6 +80,10 @@ export async function createRehearsalSession(params: {
       plannerWarning: planResult.warning,
       strictGrounding: scenario.strictGrounding ?? config.llm.strictGrounding,
       personaRole: scenario.persona.role,
+      scenarioSnapshot: scenario,
+      scenarioPrompt: params.scenarioPrompt || undefined,
+      scenarioReason: params.scenarioReason || undefined,
+      scenarioAuto: params.scenarioAuto,
     },
   };
 
