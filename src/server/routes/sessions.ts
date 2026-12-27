@@ -74,6 +74,9 @@ sessionRoutes.post('/sessions', async (c) => {
   if (!document) throw new HttpError(404, '找不到该文档，请重新上传');
 
   const config = getConfig();
+  if (!config.llm.apiKey.trim()) {
+    throw new HttpError(400, '尚未配置模型 API Key，请先在设置中填写后再开始演练');
+  }
   let scenario: Scenario;
   let rubric: Rubric;
   let scenarioReason = '';

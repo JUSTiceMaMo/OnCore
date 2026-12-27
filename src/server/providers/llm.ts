@@ -1,16 +1,6 @@
 import type { AppConfig } from '../../shared/types.js';
 import type { ChatMessage, ChatOptions, LlmProvider } from './types.js';
 
-export class MockLlmProvider implements LlmProvider {
-  readonly id = 'mock';
-  readonly model = 'mock';
-  readonly isMock = true;
-
-  async chat(): Promise<string> {
-    throw new Error('Mock LLM provider has no live endpoint. Use the local heuristic path instead.');
-  }
-}
-
 export interface OpenAiCompatibleOptions {
   baseUrl: string;
   apiKey: string;
@@ -43,7 +33,6 @@ function extractErrorMessage(rawBody: string, status: number): string {
 export class OpenAiCompatibleProvider implements LlmProvider {
   readonly id = 'openai-compatible';
   readonly model: string;
-  readonly isMock = false;
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly temperature: number;
@@ -56,6 +45,9 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   }
 
   async chat(messages: ChatMessage[], options: ChatOptions = {}): Promise<string> {
+    if (!this.apiKey) {
+      throw new LlmHttpError(401, '尚未配置模型 API Key，请先在设置中填写。');
+    }
     const body: Record<string, unknown> = {
       model: options.model || this.model,
       messages,
@@ -128,15 +120,12 @@ export class LlmHttpError extends Error {
 
 export function createLlmProvider(config: AppConfig): LlmProvider {
   const llm = config.llm;
-  if (llm.provider === 'openai-compatible' && llm.apiKey.trim()) {
-    return new OpenAiCompatibleProvider({
-      baseUrl: llm.baseUrl,
-      apiKey: llm.apiKey.trim(),
-      model: llm.model,
-      temperature: llm.temperature,
-    });
-  }
-  return new MockLlmProvider();
+  return new OpenAiCompatibleProvider({
+    baseUrl: llm.baseUrl,
+    apiKey: llm.apiKey.trim(),
+    model: llm.model,
+    temperature: llm.temperature,
+  });
 }
 
 /** Extract JSON from a model reply that may be wrapped in fences or prose. */
@@ -173,7 +162,6 @@ export function parseJsonLoose<T>(raw: string): T {
 
 export interface LlmTestResult {
   ok: boolean;
-  mock?: boolean;
   model?: string;
   latencyMs?: number;
   reply?: string;
@@ -183,14 +171,6 @@ export interface LlmTestResult {
 
 export async function testLlmConnection(config: AppConfig): Promise<LlmTestResult> {
   const provider = createLlmProvider(config);
-  if (provider.isMock) {
-    return {
-      ok: true,
-      mock: true,
-      model: 'mock',
-      message: '当前为 Mock 模式：无需 API Key 即可走通流程；填写 Key 后切换为真实模型。',
-    };
-  }
   const startedAt = Date.now();
   try {
     const reply = await provider.chat(

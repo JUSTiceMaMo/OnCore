@@ -57,13 +57,7 @@ export interface ConfigPatch {
 function envDefaults(): AppConfig {
   const env = process.env;
   const apiKey = env.LLM_API_KEY || env.DEEPSEEK_API_KEY || '';
-  const explicit = env.LLM_PROVIDER;
-  const provider: ProviderKind =
-    explicit === 'openai-compatible' || explicit === 'mock'
-      ? explicit
-      : apiKey
-        ? 'openai-compatible'
-        : 'mock';
+  const provider: ProviderKind = 'openai-compatible';
 
   const model = env.LLM_MODEL || 'deepseek-flash';
 

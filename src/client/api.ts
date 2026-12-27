@@ -97,6 +97,7 @@ export interface HealthResponse {
     llmProvider: string;
     llmConfiguredProvider: string;
     llmModel: string;
+    llmConfigured?: boolean;
     ttsProvider: string;
     ttsVoice: string;
     asrProvider: string;
@@ -105,7 +106,6 @@ export interface HealthResponse {
 
 export interface LlmTestResponse {
   ok: boolean;
-  mock?: boolean;
   model?: string;
   latencyMs?: number;
   reply?: string;

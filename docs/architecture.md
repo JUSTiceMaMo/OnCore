@@ -4,7 +4,7 @@
 
 - **Local-first**：提供两种运行形态。GitHub Pages 静态版没有后端，文档、录音、会话、配置与评分都保存在当前浏览器的 IndexedDB；本机 Node 服务版只监听本机，数据保存在项目 `data/` 目录。两种形态均无遥测。
 - **Doc-grounded**：上传的文档是唯一知识源；问题、追问与评审都携带文档节选，并校验 LLM 引文是否真实出现在转写中。
-- **Model-agnostic / BYOK**：LLM 走 OpenAI 兼容协议，默认 DeepSeek；无 Key 或显式选择 Mock 时使用本地规则完整跑通流程。
+- **Model-agnostic / BYOK**：LLM 走 OpenAI 兼容协议，默认 DeepSeek；场景识别、出题、追问与评分均需要配置模型 API Key 后由真实模型完成。
 - **Rubric-as-data**：评价维度、权重、类型与 1–5 锚点是 YAML 数据，用户可自行增删。
 - **Provider 适配器**：LLM / TTS / ASR 各自有统一接口，替换实现不影响路由与前端。
 - **Portable session artifact**：每场演练除写入 SQLite 外还镜像为 `data/sessions/<id>/session.json`，可导出、可备份。
@@ -40,14 +40,14 @@ src/
 │  ├─ errors.ts       # HttpError
 │  ├─ providers/
 │  │  ├─ types.ts     # LlmProvider / TtsProvider / AsrProvider 接口
-│  │  ├─ llm.ts       # MockLlmProvider、OpenAiCompatibleProvider、连接测试
+│  │  ├─ llm.ts       # OpenAiCompatibleProvider、连接测试
 │  │  ├─ tts.ts       # EdgeTtsProvider、浏览器回退约定、测试
 │  │  └─ asr.ts       # BrowserAsrProvider + 服务端 ASR 预留接口
 │  ├─ engine/
 │  │  ├─ prompts.ts   # planner / follow-up / judge 提示词与注入防护
-│  │  ├─ questionPlanner.ts  # 问题树（LLM 失败或 Mock 回退本地规则）
+│  │  ├─ questionPlanner.ts  # 问题树（LLM 生成，失败返回明确错误）
 │  │  ├─ rehearsal.ts # 建会话、开始、提交回答、追问决策、结束
-│  │  ├─ evaluator.ts # 客观指标 + LLM-as-judge / Mock 评分、引文校验
+│  │  ├─ evaluator.ts # 客观指标 + LLM-as-judge 评分、引文校验
 │  │  ├─ metrics.ts   # 有效语速、停顿、相对音量、口头禅聚合、流畅度打分、练习建议
 │  │  └─ text.ts      # 归一化、二元组覆盖、句子切分、引文定位
 │  └─ routes/
@@ -103,8 +103,8 @@ src/
 ### 4.2 问题规划与追问
 
 - `plannerMessages` 输出 JSON 问题树，要求：只基于文档、主问题覆盖文档核心、每题给 `expectedPoints`、`evidence`（章节/引文）与候选 `followUps`。
-- `normalizeQuestions` 做结构归一化并兜底；若 LLM 调用失败或为 Mock，则使用本地规则 `mockPlan()`，并在 `session.meta.plannerWarning` 中记录回退原因。
-- 追问：`decideFollowUp` 在每主问题第一次作答后调用。Mock 依据“预期要点覆盖率 < 0.42 或回答过短”；LLM 依据提示词判断是否值得追问，失败时回退规则；每个主问题最多 1 次 `follow_up`。
+- `normalizeQuestions` 做结构归一化并兜底；若 LLM 调用失败，直接返回明确错误，不再回退到本地 Mock 规则。
+- 追问：`decideFollowUp` 在每主问题第一次作答后调用，由模型依据提示词判断是否值得追问；每个主问题最多 1 次 `follow_up`。
 
 ### 4.3 评价引擎
 
@@ -116,12 +116,12 @@ src/
 - **维度评分**：
   - `objective`：`scoreFluency` 综合语速区间、最长停顿/停顿占比、相对音量稳定性、口头禅密度与回答完整度；有音频时权重为语速 .3 / 停顿 .2 / 音量 .1 / 口头禅 .2 / 完整度 .2，无音频时退化为语速 .4 / 口头禅 .4 / 完整度 .2。语调为实验性，不计分。
   - `speechTargets`：rubric 可覆盖目标阈值；由 `resolveSpeechTargets` 校验并回退默认值。
-  - `grounded`：Mock 使用关键词二元组覆盖；真实模型使用评审提示词并参考文档与 expectedPoints。
+  - `grounded` / `llm_judge`：由评审模型使用评审提示词并参考文档与 expectedPoints 评分。
   - `llm_judge`：按维度 anchors 与回答上下文评 1–5 分，并输出评语、遗漏要点与逐字引文。
 - **引文校验**：`locateQuote` 验证 LLM 返回的 `evidenceQuote` 是否逐字出现在该轮转写中（做空白归一化）；校验失败则截取转写原文作为引文或省略，防止模型编造引文。
 - **练习建议与趋势**：`buildPracticePlan` 按最弱信号生成最多 4 条确定性练习建议；`finishSession` 读取同文档 + 同场景最近 5 场已完成会话（排除当前场），`buildTrends` 合并当前场并保留最近 6 个点。旧报告缺少新字段时按 `0`/`null` 容错，表格显示 `—`。
 - **综合分**：`Σ(normalized × weight) / Σ weight`，权重自动归一化；维度 `normalized = score / 5 × 100`。
-- **Mock 回退**：未配置 Key 或 Mock 模式时全部由启发式产生，并在报告 `notes` 中明确标注“Mock 评分仅用于演示流程”。
+- **模型要求**：未配置 API Key 时无法开始演练或生成报告，会提示先前往设置配置模型。
 
 ### 4.4 提示词注入防护
 
@@ -205,12 +205,12 @@ data/
 - **SettingsPage**
   - 测试连接/试听前会静默保存当前表单（`save(true)`），保证测试针对已填参数；API Key 留空不覆盖已有 Key。
 - **App**
-  - 启动时调用 `/api/health`，在顶栏显示运行时（Live 模型 / Mock 模式）。
+  - 启动时调用 `/api/health`，在顶栏显示当前模型或「未配置模型」。
 
 ## 9. 已知限制与后续方向
 
 - 浏览器语音识别依赖 Chrome/Edge 与网络，服务端 ASR 仅预留接口。
-- Mock 评分是启发式，不等于真实语义评审；配置真实模型后才有语义评分与文档一致性判断。
+- 场景识别、出题、追问与评分依赖所配置的模型服务；未配置 API Key 时无法开始演练。
 - 单用户、无账号设计：GitHub Pages 静态版没有后端，数据只在当前浏览器，不跨设备同步；本机 Node 服务版也只监听本机，不提供公网认证与多租户能力。
 - 静态版模型请求由浏览器直接发往 Base URL，依赖目标服务允许 CORS（DeepSeek 已验证）；浏览器 TTS/Web Speech 的可用性取决于浏览器与操作系统，麦克风需要 HTTPS。
 - 报告导出支持 Markdown、会话 JSON 与浏览器打印/PDF；PDF 依赖浏览器打印对话框，不提供服务端 PDF 渲染。

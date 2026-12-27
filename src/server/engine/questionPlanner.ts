@@ -322,10 +322,6 @@ export async function buildQuestionPlan(params: {
   const count = Math.max(1, Math.min(20, scenario.questionCount || 5));
   const llm = createLlmProvider(config);
 
-  if (llm.isMock) {
-    return { plan: mockPlan(document, scenario, count), provider: 'mock', model: 'mock' };
-  }
-
   try {
     const raw = await llm.chat(
       plannerMessages({
@@ -346,12 +342,6 @@ export async function buildQuestionPlan(params: {
     throw new Error(`模型只返回了 ${normalized.length} 个可用问题`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.warn('[planner] LLM planning failed, falling back to mock:', message);
-    return {
-      plan: mockPlan(document, scenario, count),
-      provider: 'mock-fallback',
-      model: 'mock',
-      warning: `问题生成调用模型失败，已回退到本地 Mock：${message}`,
-    };
+    throw new Error(`生成问题失败：${message}`);
   }
 }

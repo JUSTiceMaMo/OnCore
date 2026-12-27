@@ -11,7 +11,6 @@ export function SettingsPage() {
   const [saveMsg, setSaveMsg] = useState('');
   const [saveError, setSaveError] = useState('');
 
-  const [llmProvider, setLlmProvider] = useState<'mock' | 'openai-compatible'>('mock');
   const [baseUrl, setBaseUrl] = useState('https://api.deepseek.com');
   const [model, setModel] = useState('deepseek-flash');
   const [judgeModel, setJudgeModel] = useState('deepseek-flash');
@@ -34,7 +33,6 @@ export function SettingsPage() {
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const applyConfig = (config: PublicAppConfig) => {
-    setLlmProvider(config.llm.provider);
     setBaseUrl(config.llm.baseUrl);
     setModel(config.llm.model);
     setJudgeModel(config.llm.judgeModel);
@@ -69,7 +67,6 @@ export function SettingsPage() {
 
   const buildPatch = () => {
     const llm: Record<string, unknown> = {
-      provider: llmProvider,
       baseUrl: baseUrl.trim(),
       model: model.trim(),
       judgeModel: judgeModel.trim(),
@@ -199,35 +196,15 @@ export function SettingsPage() {
           <div className="settings-card-head">
             <div>
               <h2>模型服务（LLM）</h2>
-              <p>用于生成问题树、临场追问与语义评分。DeepSeek 走 OpenAI 兼容协议。</p>
+              <p>用于识别场景、生成问题树、临场追问与语义评分。DeepSeek 走 OpenAI 兼容协议。</p>
             </div>
-            <span className={`mode-badge ${llmProvider === 'mock' ? 'is-mock' : hasApiKey ? 'is-live' : 'is-warn'}`}>
-              {llmProvider === 'mock' ? 'Mock 模式' : hasApiKey ? '已配置 Key' : '缺少 Key'}
+            <span className={`mode-badge ${hasApiKey ? 'is-live' : 'is-warn'}`}>
+              {hasApiKey ? '已配置 Key' : '缺少 Key'}
             </span>
           </div>
 
-          <div className="segmented" role="radiogroup" aria-label="模型提供方">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={llmProvider === 'mock'}
-              className={llmProvider === 'mock' ? 'is-active' : ''}
-              onClick={() => setLlmProvider('mock')}
-            >
-              Mock（离线演示）
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={llmProvider === 'openai-compatible'}
-              className={llmProvider === 'openai-compatible' ? 'is-active' : ''}
-              onClick={() => setLlmProvider('openai-compatible')}
-            >
-              OpenAI 兼容 / DeepSeek
-            </button>
-          </div>
           <p className="field-note">
-            Mock 模式无需 Key，用本地规则生成问题与评分，适合先跑通流程；配置 Key 后自动切换为真实模型。
+            场景识别、出题、追问与评分都由上方模型服务生成，需要填写 API Key 后才能开始演练。
           </p>
 
           <div className="form-grid">
@@ -316,16 +293,12 @@ export function SettingsPage() {
               {testingLlm ? '正在测试…' : '保存并测试连接'}
             </button>
             {llmResult && (
-              <div className={`test-result ${llmResult.ok ? 'is-ok' : 'is-fail'} ${llmResult.mock ? 'is-mock' : ''}`}>
+              <div className={`test-result ${llmResult.ok ? 'is-ok' : 'is-fail'}`}>
                 {llmResult.ok ? (
-                  llmResult.mock ? (
-                    <span>{llmResult.message || '当前为 Mock 模式'}</span>
-                  ) : (
-                    <span>
-                      连接正常 · {llmResult.model} · {llmResult.latencyMs}ms
-                      {llmResult.reply ? ` · 回复：${llmResult.reply}` : ''}
-                    </span>
-                  )
+                  <span>
+                    连接正常 · {llmResult.model} · {llmResult.latencyMs}ms
+                    {llmResult.reply ? ` · 回复：${llmResult.reply}` : ''}
+                  </span>
                 ) : (
                   <span>连接失败：{llmResult.error}</span>
                 )}

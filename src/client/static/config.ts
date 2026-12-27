@@ -17,7 +17,7 @@ export interface StaticConfigPatch {
 function defaultConfig(): AppConfig {
   return {
     llm: {
-      provider: 'mock',
+      provider: 'openai-compatible',
       baseUrl: 'https://api.deepseek.com',
       apiKey: '',
       model: 'deepseek-flash',
@@ -42,10 +42,7 @@ export async function getStaticConfig(): Promise<AppConfig> {
   const stored = (await staticDb.getStoredConfig<StoredConfig>()) ?? {};
   const storedLlm = stored.llm ?? {};
   const hasStoredKey = Object.prototype.hasOwnProperty.call(storedLlm, 'apiKey');
-  const provider: ProviderKind =
-    storedLlm.provider === 'openai-compatible' || storedLlm.provider === 'mock'
-      ? storedLlm.provider
-      : base.llm.provider;
+  const provider: ProviderKind = 'openai-compatible';
 
   return {
     llm: {
@@ -100,7 +97,7 @@ export function normalizeStaticConfigPatch(input: Record<string, unknown>): Stat
   if (input.llm && typeof input.llm === 'object') {
     const llm = input.llm as Record<string, unknown>;
     const llmPatch: Partial<LlmConfig> = {};
-    if (llm.provider === 'mock' || llm.provider === 'openai-compatible') llmPatch.provider = llm.provider;
+    if (llm.provider === 'openai-compatible') llmPatch.provider = llm.provider;
     if (typeof llm.baseUrl === 'string' && llm.baseUrl.trim()) llmPatch.baseUrl = llm.baseUrl.trim();
     if (typeof llm.model === 'string' && llm.model.trim()) llmPatch.model = llm.model.trim();
     if (typeof llm.judgeModel === 'string' && llm.judgeModel.trim()) {

@@ -175,7 +175,6 @@ async function decideFollowUp(params: {
   };
 
   const llm = createLlmProvider(config);
-  if (llm.isMock) return heuristic();
 
   const askedMainIds = new Set(
     session.turns

@@ -103,7 +103,6 @@ async function decideFollowUp(params: {
   };
 
   const llm = createLlmProvider(config);
-  if (llm.isMock) return heuristic();
 
   const askedMainIds = new Set(
     session.turns
@@ -178,6 +177,9 @@ export const staticEngine = {
     const document = await staticDb.getDocument(documentId);
     if (!document) throw new StaticHttpError(404, '找不到该文档，请重新上传');
     const config = await getStaticConfig();
+    if (!config.llm.apiKey.trim()) {
+      throw new StaticHttpError(400, '尚未配置模型 API Key，请先在设置中填写后再开始演练');
+    }
     const prompt = (input.prompt ?? '').trim().slice(0, 1200);
 
     let scenario: Scenario;

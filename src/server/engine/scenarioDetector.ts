@@ -6,7 +6,7 @@ import type { ChatMessage } from '../providers/types.js';
 export interface ScenarioDetectionResult {
   scenario: Scenario;
   rubric: Rubric;
-  provider: 'llm' | 'heuristic';
+  provider: 'llm';
   reason: string;
   warning?: string;
 }
@@ -23,60 +23,9 @@ interface RawDetection {
   reason?: unknown;
 }
 
-const SCENARIO_HINTS: Record<string, RegExp> = {
-  'tech-defense':
-    /技术|方案|架构|设计|实现|接口|系统|性能|指标|模块|算法|选型|工程|研发|评审|答辩|风险|成本|回滚|压测|重构|服务|数据/,
-  'probation-review':
-    /转正|述职|试用期|工作总结|工作回顾|个人成长|收获|不足|计划|入职|季度|绩效|团队|协作|汇报|成果/,
-};
-
 function cleanText(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
   return value.replace(/\s+/g, ' ').trim().slice(0, max);
-}
-
-function countMatches(text: string, pattern: RegExp): number {
-  if (!text) return 0;
-  const matches = text.match(new RegExp(pattern.source, 'g'));
-  return matches ? matches.length : 0;
-}
-
-function heuristicScenario(params: {
-  document: ParsedDocument;
-  scenarios: Scenario[];
-  prompt?: string;
-}): { scenario: Scenario; reason: string } {
-  const { document, scenarios } = params;
-  const prompt = (params.prompt ?? '').trim();
-  const documentText = [document.filename, ...document.sections.slice(0, 8).map((section) => `${section.title} ${section.text}`)]
-    .join(' ')
-    .slice(0, 8000);
-
-  const scored = scenarios
-    .map((scenario) => {
-      let score = 0;
-      const hint = SCENARIO_HINTS[scenario.id];
-      if (hint) {
-        score += countMatches(prompt, hint) * 6;
-        score += Math.min(12, countMatches(documentText, hint));
-      }
-      const terms = `${scenario.name} ${scenario.persona.role} ${scenario.description}`
-        .split(/[\s、，。,.·/;；]+/)
-        .map((term) => term.trim())
-        .filter((term) => term.length >= 2);
-      for (const term of terms) {
-        if (prompt.includes(term)) score += 4;
-        if (documentText.includes(term)) score += 1;
-      }
-      if (prompt && prompt.includes(scenario.name)) score += 20;
-      return { scenario, score };
-    })
-    .sort((a, b) => b.score - a.score);
-
-  return {
-    scenario: scored[0]?.scenario ?? scenarios[0],
-    reason: prompt ? '根据补充说明与文档内容匹配' : '根据文档内容自动匹配',
-  };
 }
 
 function detectionMessages(params: {
@@ -209,8 +158,7 @@ function answerFromLlm(params: {
 
 /**
  * Pick the best configured scenario, or synthesize a custom one, from the
- * uploaded document and the optional user hint. Uses the live LLM when
- * configured; falls back to a keyword heuristic in Mock mode or on failure.
+ * uploaded document and the optional user hint using the configured LLM.
  */
 export async function detectScenario(params: {
   document: ParsedDocument;
@@ -225,21 +173,7 @@ export async function detectScenario(params: {
   if (scenarios.length === 0) throw new Error('未找到可用的演练场景配置');
   if (rubrics.length === 0) throw new Error('未找到可用的评价体系配置');
 
-  const heuristic = (warning?: string): ScenarioDetectionResult => {
-    const picked = heuristicScenario({ document, scenarios, prompt });
-    const rubric =
-      rubrics.find((item) => item.id === picked.scenario.rubricId) ?? rubrics[0];
-    return {
-      scenario: picked.scenario,
-      rubric,
-      provider: 'heuristic',
-      reason: picked.reason,
-      warning,
-    };
-  };
-
   const llm = createLlmProvider(config);
-  if (llm.isMock) return heuristic();
 
   try {
     const raw = await llm.chat(
@@ -249,6 +183,6 @@ export async function detectScenario(params: {
     return answerFromLlm({ raw, document, scenarios, rubrics, prompt, config });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return heuristic(`AI 场景识别失败，已回退本地规则：${message}`);
+    throw new Error(`识别演练场景失败：${message}`);
   }
 }

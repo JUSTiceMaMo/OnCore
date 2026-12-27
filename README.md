@@ -20,7 +20,7 @@
 - **无额外原生依赖的声学分析**：浏览器 Web Audio 解码 + 纯 TypeScript PCM 分析，不需要 ffmpeg、Python 或原生模块；分析失败时自动退回文字指标，不阻塞提交。
 - **本地保存与可携带**：静态版保存在当前浏览器的 IndexedDB；本机服务版保存在 SQLite（`data/app.db`）+ `session.json`。都支持导出 Markdown 报告、会话 JSON 与打印 / 存为 PDF。
 - **可回退与清理**：可随时“重答最后一轮”（回退该轮、恢复原问题，已完成场次也可重开）；历史记录可删除整场演练及其录音。
-- **可配置**：设置页可切换 Mock / OpenAI 兼容模型（DeepSeek）；评价体系与场景是 `config/` 下的 YAML 文件。
+- **可配置**：设置页配置 OpenAI 兼容模型（默认 DeepSeek）；评价体系与场景是 `config/` 下的 YAML 文件，场景由 AI 自动识别。
 
 ## GitHub Pages 静态版（推荐）
 
@@ -45,7 +45,7 @@ npm run preview:pages  # 本地预览静态站点
 
 - **无需 Node 后端**：`dist/` 是纯静态资源，可放在任何静态托管上。页面使用 Hash 路由，刷新子页面不会 404。
 - **数据只在当前浏览器**：文档解析结果、会话 JSON、录音 Blob、设置与 API Key 均保存在 IndexedDB / 浏览器本地存储中，不会上传到 GitHub Pages。换浏览器、换设备或清除站点数据后不会自动同步，请用报告页导出备份。
-- **模型调用**：Mock 模式无需 Key 即可跑通全流程；选择“OpenAI 兼容 / DeepSeek”后，浏览器会直接请求你填写的 Base URL。DeepSeek 已验证支持该跨域调用；其他 OpenAI 兼容服务需要自行允许浏览器 CORS。API Key 只保存在当前浏览器中，请不要在公共设备上保存。
+- **模型调用**：需要先在设置页填写 OpenAI 兼容服务的 Base URL、模型名与 API Key，浏览器会直接请求你填写的 Base URL。DeepSeek 已验证支持该跨域调用；其他 OpenAI 兼容服务需要自行允许浏览器 CORS。API Key 只保存在当前浏览器中，请不要在公共设备上保存。
 - **TTS / 语音识别**：静态版使用浏览器 `speechSynthesis` 朗读问题，使用 Web Speech API 实时转写；音色与可用性取决于浏览器和操作系统。麦克风录音需要 HTTPS（GitHub Pages 默认满足）并允许麦克风权限，始终可以改用文本输入。
 - **后续 APK**：同一套纯前端代码后续可用 Capacitor 封装为 Android 安装包；WebView 中的 TTS / Web Speech / 麦克风能力需要按设备与系统版本实测。
 
@@ -53,8 +53,8 @@ npm run preview:pages  # 本地预览静态站点
 
 打开页面右上角 **设置**：
 
-1. 默认 Mock 模式可直接使用。
-2. 需要真实模型时，选择“OpenAI 兼容 / DeepSeek”，填写 Base URL（默认 `https://api.deepseek.com`）、问题生成模型、评分模型与 API Key，点击 **保存并测试连接**。
+1. 首次使用先在“设置”中填写 Base URL（默认 `https://api.deepseek.com`）、问题生成模型、评分模型与 API Key。
+2. 点击 **保存并测试连接**，连接正常后回到首页上传文档并开始演练。
 3. 保存后的设置与密钥仅存于当前浏览器，页面只显示脱敏预览。
 4. 评价体系与场景来自 `config/rubrics`、`config/scenarios` 下的 YAML，构建时打包进静态站点；修改后重新构建并部署即可生效。
 
@@ -85,7 +85,7 @@ npm run build        # typecheck + vite build，产物在 dist/
 npm run start        # 后端同时托管 dist/ 与 SPA 回退，访问 http://127.0.0.1:8787
 ```
 
-> 首次运行无需 API Key：默认 Mock 模式会用本地规则生成问题、追问与评分，用于跑通完整流程。配置 DeepSeek API Key 后自动切换为真实模型。
+> 首次运行需要先在设置页（或 `.env.local`）配置模型 API Key；场景识别、出题、追问与评分全部由所配置的模型生成。
 
 ### 本机版配置模型与语音
 
@@ -281,7 +281,7 @@ rubricId: my-rubric-v1
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/health` | 健康检查与当前运行时（Mock / Live、模型、TTS、ASR） |
+| GET | `/api/health` | 健康检查与当前运行时（模型配置状态、TTS、ASR） |
 | GET / PUT | `/api/config` | 读取公开配置 / 保存配置 |
 | POST | `/api/config/test-llm` | 测试模型连接 |
 | POST | `/api/config/test-tts` | 测试语音合成 |
@@ -300,7 +300,7 @@ rubricId: my-rubric-v1
 
 ## 实现状态
 
-Phase 1 已完成：上传解析、问题树生成、Mock/LLM 双通道、演练页点击说话与追问、本地保存、多维报告与时间轴回放、设置页、TTS、Schema 导出。
+Phase 1 已完成：上传解析、AI 自动识别场景、问题树生成、点击说话与追问、本地保存、多维报告与时间轴回放、设置页、TTS、Schema 导出。
 
 Phase 2 表达交付增强已完成：有效语速 / 停顿 / 相对音量稳定性、按轮次口头禅统计与高亮、报告交付卡与练习建议、同文档 + 场景历史趋势、可选实验性语调分析；无需 ffmpeg 或额外原生依赖。
 

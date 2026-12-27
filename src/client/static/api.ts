@@ -56,15 +56,16 @@ export const staticApi = {
   health: () =>
     guard<HealthResponse>(async () => {
       const config = await getStaticConfig();
-      const liveLlm = config.llm.provider === 'openai-compatible' && Boolean(config.llm.apiKey.trim());
+      const llmConfigured = Boolean(config.llm.apiKey.trim());
       return {
         ok: true,
         name: 'rehearsal-workbench',
         version: '0.1.0',
         runtime: {
-          llmProvider: liveLlm ? 'openai-compatible' : 'mock',
+          llmProvider: 'openai-compatible',
           llmConfiguredProvider: config.llm.provider,
-          llmModel: liveLlm ? config.llm.model : 'mock',
+          llmModel: config.llm.model,
+          llmConfigured,
           ttsProvider: 'browser',
           ttsVoice: config.tts.voice,
           asrProvider: 'browser',

@@ -94,19 +94,19 @@ function mockTurnEvaluation(turn: Turn, coverage: TurnCoverage): TurnEvaluation 
   };
 }
 
-interface MockDimension {
+interface LocalDimension {
   score: number;
   comment: string;
   evidence: ReportEvidence[];
 }
 
-function mockDimensionResult(
+function localDimensionResult(
   dimension: RubricDimension,
   turns: Turn[],
   coverages: TurnCoverage[],
   metrics: ObjectiveMetrics,
   targets: SpeechTargets,
-): MockDimension {
+): LocalDimension {
   if (dimension.type === 'objective') {
     const fluency = scoreFluency(metrics, targets);
     const longest = [...turns].sort((a, b) => b.transcript.length - a.transcript.length)[0];
@@ -133,7 +133,7 @@ function mockDimensionResult(
     const missingCount = coverages.reduce((sum, item) => sum + item.missing.length, 0);
     return {
       score,
-      comment: `Mock 评估：对文档要点的关键词覆盖约 ${Math.round(avgRatio * 100)}%，累计有 ${missingCount} 个要点未被明显提及。该分数用于演示流程，配置模型后可获得语义级核对。`,
+      comment: `参考评估：对文档要点的关键词覆盖约 ${Math.round(avgRatio * 100)}%，累计有 ${missingCount} 个要点未被明显提及。`,
       evidence: evidenceFromLongest(),
     };
   }
@@ -158,7 +158,7 @@ function mockDimensionResult(
     return {
       score,
       comment:
-        'Mock 评估：根据回答长度、分点标记、结论提示词与句子完整度估算结构分。建议每轮做到“先结论、再 2-3 点依据、最后收束”。',
+        '参考评估：根据回答长度、分点标记、结论提示词与句子完整度估算结构分。建议每轮做到“先结论、再 2-3 点依据、最后收束”。',
       evidence: evidenceFromLongest(),
     };
   }
@@ -182,7 +182,7 @@ function mockDimensionResult(
     return {
       score,
       comment:
-        'Mock 评估：根据数字/事实引用、因果连接词、要点覆盖与回答长度估算逻辑分。建议每个观点配一条文档依据，并说明“因此/但是”。',
+        '参考评估：根据数字/事实引用、因果连接词、要点覆盖与回答长度估算逻辑分。建议每个观点配一条文档依据，并说明“因此/但是”。',
       evidence: evidenceFromLongest(),
     };
   }
@@ -193,7 +193,7 @@ function mockDimensionResult(
       return {
         score: 3.2,
         comment:
-          'Mock 评估：本次没有出现追问轮次，无法充分观察临场应对；可尝试在回答中留出可被追问的钩子。',
+          '参考评估：本次没有出现追问轮次，无法充分观察临场应对；可尝试在回答中留出可被追问的钩子。',
         evidence: [],
       };
     }
@@ -208,7 +208,7 @@ function mockDimensionResult(
     const score = clampScore(scores.reduce((sum, value) => sum + value, 0) / scores.length);
     return {
       score,
-      comment: `Mock 评估：共出现 ${followUps.length} 次追问。根据追问回答的长度、要点覆盖与回应性用词估算；建议先澄清问题，再给依据与边界。`,
+      comment: `参考评估：共出现 ${followUps.length} 次追问。根据追问回答的长度、要点覆盖与回应性用词估算；建议先澄清问题，再给依据与边界。`,
       evidence: followUps.slice(0, 2).map((turn) => ({
         turnId: turn.id,
         quote: truncateText(turn.transcript, 70),
@@ -220,12 +220,12 @@ function mockDimensionResult(
     coverages.length > 0 ? 1 + 4 * coverages.reduce((sum, item) => sum + item.ratio, 0) / coverages.length : 3;
   return {
     score: clampScore(avgTurnScore),
-    comment: 'Mock 评估：根据文档要点覆盖率估算。',
+    comment: '参考评估：根据文档要点覆盖率估算。',
     evidence: evidenceFromLongest(),
   };
 }
 
-function buildMockStrengthsAndImprovements(
+function buildFallbackAdvice(
   dimensions: { id: string; name: string; score: number; max: number }[],
   metrics: ObjectiveMetrics,
   turnEvaluations: TurnEvaluation[],
@@ -410,91 +410,6 @@ function buildTrends(params: {
   return [...previousPoints, current].slice(-6);
 }
 
-function mockReport(params: {
-  session: SessionRecord;
-  rubric: Rubric;
-  metrics: ObjectiveMetrics;
-  targets: SpeechTargets;
-  turnMetrics: TurnDeliveryMetrics[];
-  practicePlan: PracticeSuggestion[];
-  previousSessions: SessionRecord[];
-  notes: string[];
-  judgeProvider: string;
-  judgeModel?: string;
-}): SessionReport {
-  const {
-    session,
-    rubric,
-    metrics,
-    targets,
-    turnMetrics,
-    practicePlan,
-    previousSessions,
-    notes,
-    judgeProvider,
-    judgeModel,
-  } = params;
-  const turns = session.turns;
-  const coverages = turns.map(coverageForTurn);
-
-  const dimensions: DimensionResult[] = rubric.dimensions.map((dimension) => {
-    const mock = mockDimensionResult(dimension, turns, coverages, metrics, targets);
-    const score = clampScore(mock.score);
-    return {
-      dimensionId: dimension.id,
-      name: dimension.name,
-      weight: dimension.weight,
-      score,
-      max: 5,
-      normalized: round1((score / 5) * 100),
-      comment: mock.comment,
-      evidence: mock.evidence,
-    };
-  });
-
-  const turnEvaluations = turns.map((turn, index) =>
-    mockTurnEvaluation(turn, coverages[index] ?? { ratio: 0, missing: [], perPoint: [] }),
-  );
-
-  const weightSum = dimensions.reduce((sum, item) => sum + item.weight, 0) || 1;
-  const overallScore = round1(
-    Math.max(
-      0,
-      Math.min(
-        100,
-        dimensions.reduce((sum, item) => sum + (item.score / item.max) * 100 * item.weight, 0) / weightSum,
-      ),
-    ),
-  );
-
-  const { strengths, improvements } = buildMockStrengthsAndImprovements(
-    dimensions.map((item) => ({ id: item.dimensionId, name: item.name, score: item.score, max: item.max })),
-    metrics,
-    turnEvaluations,
-    targets,
-  );
-  const trends = buildTrends({ session, previousSessions, overallScore, metrics });
-
-  return {
-    overallScore,
-    dimensions,
-    turnEvaluations,
-    strengths,
-    improvements,
-    metrics,
-    generatedAt: new Date().toISOString(),
-    judgeProvider,
-    judgeModel,
-    rubricId: rubric.id,
-    rubricVersion: rubric.version,
-    notes,
-    turnMetrics,
-    practicePlan,
-    trends,
-    speechTargets: targets,
-  };
-}
-
 export async function evaluateSession(params: {
   session: SessionRecord;
   document: ParsedDocument;
@@ -535,25 +450,6 @@ export async function evaluateSession(params: {
 
   const llm = createLlmProvider(config);
 
-  if (llm.isMock) {
-    notes.push(
-      '当前评分由本地 Mock 评审生成，用于演示流程与指标计算；在设置中配置 DeepSeek 后可获得基于语义的正式评价。',
-    );
-    pushDeliveryNotes();
-    return mockReport({
-      session,
-      rubric,
-      metrics,
-      targets,
-      turnMetrics,
-      practicePlan,
-      previousSessions,
-      notes,
-      judgeProvider: 'mock',
-      judgeModel: 'mock',
-    });
-  }
-
   let raw: RawEvaluation | null = null;
   let judgeModel = config.llm.judgeModel || llm.model;
 
@@ -565,37 +461,23 @@ export async function evaluateSession(params: {
     raw = parseJsonLoose<RawEvaluation>(reply);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.warn('[evaluator] LLM judging failed, falling back to mock:', message);
-    notes.push(`模型评审调用失败，已回退到本地 Mock 评分：${message}`);
-    pushDeliveryNotes();
-    return mockReport({
-      session,
-      rubric,
-      metrics,
-      targets,
-      turnMetrics,
-      practicePlan,
-      previousSessions,
-      notes,
-      judgeProvider: 'mock-fallback',
-      judgeModel: 'mock',
-    });
+    throw new Error(`生成评价报告失败：${message}`);
   }
 
   const turnsForLocate = session.turns.map((turn) => ({ id: turn.id, transcript: turn.transcript }));
   const coverages = session.turns.map(coverageForTurn);
-  const mockDims = new Map<string, MockDimension>();
+  const localDims = new Map<string, LocalDimension>();
   for (const dimension of rubric.dimensions) {
-    mockDims.set(
+    localDims.set(
       dimension.id,
-      mockDimensionResult(dimension, session.turns, coverages, metrics, targets),
+      localDimensionResult(dimension, session.turns, coverages, metrics, targets),
     );
   }
 
   let droppedEvidence = 0;
   const dimensions: DimensionResult[] = rubric.dimensions.map((dimension) => {
     if (dimension.type === 'objective') {
-      const mock = mockDims.get(dimension.id)!;
+      const mock = localDims.get(dimension.id)!;
       return {
         dimensionId: dimension.id,
         name: dimension.name,
@@ -610,7 +492,7 @@ export async function evaluateSession(params: {
 
     const rawDim = raw?.dimensions?.[dimension.id];
     if (!rawDim) {
-      const mock = mockDims.get(dimension.id)!;
+      const mock = localDims.get(dimension.id)!;
       const score = clampScore(mock.score);
       notes.push(`模型未返回“${dimension.name}”维度，已使用本地规则补齐。`);
       return {
@@ -625,7 +507,7 @@ export async function evaluateSession(params: {
       };
     }
 
-    const score = clampScore(rawDim.score, clampScore(mockDims.get(dimension.id)?.score ?? 3));
+    const score = clampScore(rawDim.score, clampScore(localDims.get(dimension.id)?.score ?? 3));
     const { evidence, dropped } = sanitizeEvidence(rawDim.evidence, turnsForLocate);
     droppedEvidence += dropped;
     return {
@@ -688,7 +570,7 @@ export async function evaluateSession(params: {
     ),
   );
 
-  const fallbackAdvice = buildMockStrengthsAndImprovements(
+  const fallbackAdvice = buildFallbackAdvice(
     dimensions.map((item) => ({
       id: item.dimensionId,
       name: item.name,

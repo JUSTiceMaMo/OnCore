@@ -25,16 +25,20 @@ export function HomePage() {
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState('');
   const [listError, setListError] = useState('');
+  const [modelReady, setModelReady] = useState<boolean | null>(null);
 
   useEffect(() => {
     let alive = true;
-    api
-      .listSessions()
-      .then((sessionRes) => {
-        if (alive) setSessions(sessionRes.sessions);
+    Promise.all([api.listSessions(), api.getConfig()])
+      .then(([sessionRes, config]) => {
+        if (!alive) return;
+        setSessions(sessionRes.sessions);
+        setModelReady(config.llm.hasApiKey);
       })
       .catch((error) => {
-        if (alive) setListError(error instanceof Error ? error.message : '读取本地记录失败');
+        if (!alive) return;
+        setListError(error instanceof Error ? error.message : '读取本地记录失败');
+        setModelReady(true);
       })
       .finally(() => {
         if (alive) setSessionsLoading(false);
@@ -67,7 +71,7 @@ export function HomePage() {
   };
 
   const start = async () => {
-    if (!document || creating) return;
+    if (!document || creating || modelReady === false) return;
     setCreating(true);
     setCreateError('');
     try {
@@ -210,6 +214,12 @@ export function HomePage() {
             onChange={(event) => void handleFile(event.target.files?.[0])}
           />
 
+          {modelReady === false && (
+            <div className="alert alert-warn setup-notice">
+              还没有配置模型 API Key，请先前往 <Link to="/settings">设置</Link> 填写后再开始演练。
+            </div>
+          )}
+
           {!document ? (
             <div
               className={`dropzone ${dragging ? 'is-dragging' : ''} ${uploading ? 'is-busy' : ''}`}
@@ -311,13 +321,17 @@ export function HomePage() {
           <button
             type="button"
             className="btn btn-primary btn-large btn-block"
-            disabled={!document || creating}
+            disabled={!document || creating || modelReady === false}
             onClick={() => void start()}
           >
             {creating ? 'AI 正在匹配评委…' : '开始演练 →'}
           </button>
           <p className="field-note auto-note">
-            {!document ? '先给我一份文档。' : 'AI 会根据文档和补充说明自动匹配评委与评分标准。'}
+            {!document
+              ? '先给我一份文档。'
+              : modelReady === false
+                ? '请先在设置中配置模型 API Key。'
+                : 'AI 会根据文档和补充说明自动匹配评委与评分标准。'}
           </p>
         </section>
       </div>

@@ -65,12 +65,12 @@ app.onError((error, c) => {
 
 const { port, host } = getServerSettings();
 const config = getConfig();
-const liveLlm = config.llm.provider === 'openai-compatible' && Boolean(config.llm.apiKey.trim());
+const llmConfigured = Boolean(config.llm.apiKey.trim());
 
 serve({ fetch: app.fetch, port, hostname: host }, (info) => {
   console.log(`[server] Rehearsal Workbench API listening on http://${host}:${info.port}`);
   console.log(
-    `[server] LLM: ${liveLlm ? `${config.llm.provider} / ${config.llm.model}` : 'mock (无 Key 或 Mock 模式)'}`,
+    `[server] LLM: ${llmConfigured ? `${config.llm.provider} / ${config.llm.model}` : '尚未配置 API Key（请在设置页填写）'}`,
   );
   console.log(`[server] TTS: ${config.tts.provider} / ${config.tts.voice}`);
   console.log(`[server] ASR: ${config.asr.provider} (browser Web Speech API + 手动兜底)`);

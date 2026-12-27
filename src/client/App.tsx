@@ -28,7 +28,7 @@ const REVEAL_SELECTOR = [
 ].join(', ');
 
 export function App() {
-  const [runtime, setRuntime] = useState<{ llmProvider: string; llmModel: string } | null>(null);
+  const [runtime, setRuntime] = useState<{ llmProvider: string; llmModel: string; llmConfigured: boolean } | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
 
@@ -37,7 +37,13 @@ export function App() {
     api
       .health()
       .then((res) => {
-        if (alive) setRuntime({ llmProvider: res.runtime.llmProvider, llmModel: res.runtime.llmModel });
+        if (alive) {
+          setRuntime({
+            llmProvider: res.runtime.llmProvider,
+            llmModel: res.runtime.llmModel,
+            llmConfigured: Boolean(res.runtime.llmConfigured),
+          });
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -96,7 +102,7 @@ export function App() {
     };
   }, [location.pathname]);
 
-  const live = runtime?.llmProvider === 'openai-compatible';
+  const live = Boolean(runtime?.llmConfigured);
 
   const scrollToStart = () => {
     if (window.location.hash === '#/' || window.location.hash === '' || window.location.hash === '#') {
@@ -142,9 +148,9 @@ export function App() {
             <NavLink to="/settings">设置</NavLink>
           </nav>
           <div className="header-actions">
-            <Link to="/settings" className={`runtime-pill ${live ? 'is-live' : 'is-mock'}`} title="点击前往设置">
+            <Link to="/settings" className={`runtime-pill ${live ? 'is-live' : 'is-warn'}`} title="点击前往设置">
               <span className="dot" />
-              {runtime ? (live ? `DeepSeek · ${runtime.llmModel}` : 'Mock 模式') : STATIC_MODE ? '读取设置中' : '检查服务中'}
+              {runtime ? (live ? runtime.llmModel : '未配置模型') : STATIC_MODE ? '读取设置中' : '检查服务中'}
             </Link>
             <Link to="/" className="header-cta" onClick={scrollToStart}>
               开始演练 <span aria-hidden="true">→</span>

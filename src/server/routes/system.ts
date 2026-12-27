@@ -19,16 +19,17 @@ export const systemRoutes = new Hono();
 
 systemRoutes.get('/health', (c) => {
   const config = getConfig();
-  const liveLlm = config.llm.provider === 'openai-compatible' && Boolean(config.llm.apiKey.trim());
+  const llmConfigured = Boolean(config.llm.apiKey.trim());
   return c.json({
     ok: true,
     name: 'rehearsal-workbench',
     version: '0.1.0',
     time: new Date().toISOString(),
     runtime: {
-      llmProvider: liveLlm ? 'openai-compatible' : 'mock',
+      llmProvider: 'openai-compatible',
       llmConfiguredProvider: config.llm.provider,
-      llmModel: liveLlm ? config.llm.model : 'mock',
+      llmModel: config.llm.model,
+      llmConfigured,
       ttsProvider: config.tts.provider,
       ttsVoice: config.tts.voice,
       asrProvider: config.asr.provider,
@@ -54,7 +55,7 @@ systemRoutes.put('/config', async (c) => {
   if (input.llm && typeof input.llm === 'object') {
     const llm = input.llm as Record<string, unknown>;
     const llmPatch: NonNullable<ConfigPatch['llm']> = {};
-    if (llm.provider === 'mock' || llm.provider === 'openai-compatible') {
+    if (llm.provider === 'openai-compatible') {
       llmPatch.provider = llm.provider;
     }
     if (typeof llm.baseUrl === 'string' && llm.baseUrl.trim()) llmPatch.baseUrl = llm.baseUrl.trim();

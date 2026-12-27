@@ -17,7 +17,6 @@ export interface ChatOptions {
 export interface LlmProvider {
   readonly id: string;
   readonly model: string;
-  readonly isMock: boolean;
   chat(messages: ChatMessage[], options?: ChatOptions): Promise<string>;
 }
 

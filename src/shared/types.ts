@@ -3,7 +3,7 @@
  * Types are kept dependency-free; runtime validation lives in schemas.ts.
  */
 
-export type ProviderKind = 'mock' | 'openai-compatible';
+export type ProviderKind = 'openai-compatible';
 
 export interface LlmConfig {
   provider: ProviderKind;

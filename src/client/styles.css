@@ -5758,8 +5758,15 @@ body::before {
   background: #5f8a63;
 }
 
-.runtime-pill.is-mock .dot {
+.runtime-pill.is-warn .dot {
   background: var(--clay);
+}
+
+.setup-notice a {
+  color: var(--clay-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .header-cta {
