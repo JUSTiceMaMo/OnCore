@@ -137,19 +137,19 @@ export function HomePage() {
           <span />
           <span />
         </div>
-        <p className="eyebrow">DOC-GROUNDED REHEARSAL</p>
+        <p className="eyebrow">HELLO, I'M ONCORE</p>
         <h1>
-          让每一句话，
+          你好，我是 OnCore
           <br />
-          经得起追问<span className="accent">.</span>
+          先讲给我听<span className="accent">.</span>
         </h1>
         <p className="hero-sub">
-          上传一份文档，像真实汇报那样被逐题追问。答完，回看你的表达和评分。
+          你说，我来听。哪里没讲清，我会直接问。
         </p>
         <div className="hero-steps" aria-label="使用流程">
-          <span><b>01</b> 上传文档</span>
-          <span><b>02</b> 回答追问</span>
-          <span><b>03</b> 查看报告</span>
+          <span><b>01</b> 给我一份文档</span>
+          <span><b>02</b> 回答我的追问</span>
+          <span><b>03</b> 看看哪里还能更好</span>
         </div>
       </section>
 
@@ -161,7 +161,7 @@ export function HomePage() {
             <span className="step-index">01</span>
             <div>
               <h2>上传材料</h2>
-              <p>上传你要讲的文档。</p>
+              <p>把要讲的文档给我。</p>
             </div>
           </div>
 
@@ -252,7 +252,7 @@ export function HomePage() {
             <span className="step-index">02</span>
             <div>
               <h2>选择场景</h2>
-              <p>不同场景，评委和评分标准不同。</p>
+              <p>挑一个最像你要面对的场景。</p>
             </div>
           </div>
 
@@ -327,7 +327,7 @@ export function HomePage() {
           >
             {creating ? '正在生成问题树…' : '开始演练 →'}
           </button>
-          {!document && <p className="field-note">先上传一份文档。</p>}
+          {!document && <p className="field-note">先给我一份文档。</p>}
         </section>
       </div>
 
@@ -335,7 +335,7 @@ export function HomePage() {
         <div className="section-head-row">
           <div>
             <h2>最近演练</h2>
-            <p>练过的，都在这里。</p>
+            <p>练过的，都在这儿。</p>
           </div>
         </div>
 
@@ -345,7 +345,7 @@ export function HomePage() {
         ) : sessions.length === 0 ? (
           <div className="empty-inline">
             <strong>还没有演练记录</strong>
-            <span>上传一份文档，开始第一次练习。</span>
+            <span>给我一份文档，开始第一次练习。</span>
           </div>
         ) : (
           <div className="session-list">

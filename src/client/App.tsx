@@ -29,8 +29,8 @@ export function App() {
     <div className="app-shell">
       <div className="utility-strip">
         <div className="utility-strip-inner">
-          <span>OnCore — Rehearsal Workbench</span>
-          <span className="utility-mid">Doc-grounded · Local-first · Model-agnostic</span>
+          <span>OnCore · 汇报演练工作台</span>
+          <span className="utility-mid">你好，我是 OnCore — 先讲给我听</span>
           <span className="utility-end">
             <span className="accent-square" aria-hidden="true" />
             AI 评委演练
@@ -84,8 +84,8 @@ export function App() {
       <footer className="app-footer">
         <span>
           {STATIC_MODE
-            ? '本地优先 · 你的文档、录音与评分只保存在当前浏览器，不会上传到静态站点'
-            : '本地优先 · 你的文档、录音与评分只保存在这台设备上'}
+            ? 'OnCore · 先讲给我听，陪你练好每一次开口 · 数据只保存在当前浏览器'
+            : 'OnCore · 先讲给我听，陪你练好每一次开口'}
         </span>
         <span className="footer-mono">rehearsal-workbench v0.1</span>
       </footer>
