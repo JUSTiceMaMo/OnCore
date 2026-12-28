@@ -4,6 +4,13 @@ import type { PublicAppConfig } from '../../shared/types';
 import { api, type LlmTestResponse, type TtsTestResponse } from '../api';
 import { STATIC_MODE } from '../staticMode';
 
+const SETTINGS_SECTIONS = [
+  { id: 'settings-llm', index: '01', label: '模型服务' },
+  { id: 'settings-tts', index: '02', label: '语音合成' },
+  { id: 'settings-asr', index: '03', label: '语音识别' },
+  { id: 'settings-privacy', index: '04', label: '配置与隐私' },
+] as const;
+
 export function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -31,6 +38,7 @@ export function SettingsPage() {
   const [ttsResult, setTtsResult] = useState<TtsTestResponse | null>(null);
 
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [activeSection, setActiveSection] = useState<string>(SETTINGS_SECTIONS[0].id);
 
   const applyConfig = (config: PublicAppConfig) => {
     setBaseUrl(config.llm.baseUrl);
@@ -64,6 +72,50 @@ export function SettingsPage() {
       previewAudioRef.current?.pause();
     };
   }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    const sections = SETTINGS_SECTIONS.map((section) => document.getElementById(section.id)).filter(
+      (element): element is HTMLElement => Boolean(element),
+    );
+    if (!sections.length) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const offset = window.innerWidth <= 760 ? 138 : window.innerWidth <= 980 ? 148 : 104;
+      let current = sections[0].id;
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= offset + 24) current = section.id;
+      }
+      setActiveSection(current);
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [loading]);
+
+  useEffect(() => {
+    if (loading || !window.matchMedia('(max-width: 980px)').matches) return;
+    const nav = document.querySelector<HTMLElement>('.settings-nav');
+    const active = nav?.querySelector<HTMLElement>('.settings-nav-item.is-active');
+    if (!nav || !active) return;
+    const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    nav.scrollTo({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [activeSection, loading]);
+
+  const jumpToSection = (id: string) => {
+    setActiveSection(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const buildPatch = () => {
     const llm: Record<string, unknown> = {
@@ -191,8 +243,31 @@ export function SettingsPage() {
 
       {loadError && <div className="alert alert-error">{loadError}</div>}
 
+      <div className="settings-layout">
+        <aside className="settings-aside" aria-label="设置分区导航">
+          <p className="settings-aside-title">设置分区</p>
+          <nav className="settings-nav">
+            {SETTINGS_SECTIONS.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                className={`settings-nav-item ${activeSection === section.id ? 'is-active' : ''}`}
+                aria-current={activeSection === section.id ? 'location' : undefined}
+                onClick={() => jumpToSection(section.id)}
+              >
+                <span className="settings-nav-index">{section.index}</span>
+                <span>{section.label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className={`settings-aside-status ${hasApiKey ? 'is-live' : 'is-warn'}`}>
+            <span className="dot" aria-hidden="true" />
+            <span>{hasApiKey ? '模型 Key 已配置' : '尚未配置模型 Key'}</span>
+          </div>
+        </aside>
+
       <div className="settings-grid">
-        <section className="settings-card">
+        <section className="settings-card" id="settings-llm">
           <div className="settings-card-head">
             <div>
               <h2>模型服务（LLM）</h2>
@@ -307,7 +382,7 @@ export function SettingsPage() {
           </div>
         </section>
 
-        <section className="settings-card">
+        <section className="settings-card" id="settings-tts">
           <div className="settings-card-head">
             <div>
               <h2>语音合成（TTS）</h2>
@@ -393,7 +468,7 @@ export function SettingsPage() {
           </div>
         </section>
 
-        <section className="settings-card">
+        <section className="settings-card" id="settings-asr">
           <div className="settings-card-head">
             <div>
               <h2>语音识别（ASR）</h2>
@@ -430,7 +505,7 @@ export function SettingsPage() {
           )}
         </section>
 
-        <section className="settings-card settings-card-about">
+        <section className="settings-card settings-card-about" id="settings-privacy">
           <h2>配置与隐私</h2>
           <ul className="about-list">
             {STATIC_MODE ? (
@@ -474,6 +549,7 @@ export function SettingsPage() {
             )}
           </ul>
         </section>
+      </div>
       </div>
     </div>
   );

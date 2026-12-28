@@ -152,8 +152,9 @@ export function App() {
               <span className="dot" />
               {runtime ? (live ? runtime.llmModel : '未配置模型') : STATIC_MODE ? '读取设置中' : '检查服务中'}
             </Link>
-            <Link to="/" className="header-cta" onClick={scrollToStart}>
-              开始演练 <span aria-hidden="true">→</span>
+            <Link to="/" className="header-cta" onClick={scrollToStart} aria-label="开始演练">
+              <span className="header-cta-label">开始演练</span>
+              <span aria-hidden="true">→</span>
             </Link>
           </div>
         </div>

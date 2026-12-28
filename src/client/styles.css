@@ -8317,3 +8317,461 @@ body::before {
     animation: none !important;
   }
 }
+
+/* ======================================================================
+   Layout system refinements
+   Derived from the Grid & Layout vocabulary: shared shell tokens, safe
+   areas, deliberate split / master-detail patterns, container queries,
+   readable measures and keyboard-scrollable overflow regions.
+   ====================================================================== */
+:root {
+  --shell-max: 1200px;
+  --shell-gutter: 40px;
+  --content-max: 1120px;
+  --measure: 68ch;
+  --section-gap: 56px;
+}
+
+/* Shell: one container width, one gutter, safe-area aware padding */
+.utility-strip-inner,
+.app-header-inner,
+.app-main,
+.app-footer {
+  max-width: var(--shell-max);
+  padding-left: max(var(--shell-gutter), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--shell-gutter), env(safe-area-inset-right, 0px));
+}
+
+.app-main {
+  padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-footer {
+  padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+}
+
+.utility-strip-inner {
+  padding-left: max(var(--shell-gutter), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--shell-gutter), env(safe-area-inset-right, 0px));
+}
+
+/* Header CTA: label collapses first so the action never overflows narrow viewports */
+.header-cta span.header-cta-label {
+  display: inline-block;
+}
+
+.header-cta:hover .header-cta-label {
+  transform: none;
+}
+
+/* Home start panel: split layout aligned with hero and history, container-query responsive */
+.home-grid.single {
+  max-width: none;
+  margin: 0;
+}
+
+.home-grid.single .start-panel {
+  padding: 30px 32px 32px;
+  container-type: inline-size;
+  container-name: startpanel;
+}
+
+.start-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  gap: 26px;
+  align-items: stretch;
+}
+
+.start-upload,
+.start-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.start-upload {
+  gap: 12px;
+}
+
+.start-upload .dropzone {
+  flex: 1;
+  min-height: 244px;
+  justify-content: center;
+}
+
+.start-upload .doc-card {
+  flex: 1;
+}
+
+.start-details .field:first-child {
+  margin-top: 0;
+}
+
+.start-details .auto-note {
+  margin-top: 12px;
+  text-align: left;
+}
+
+@container startpanel (max-width: 760px) {
+  .start-split {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .start-upload .dropzone {
+    min-height: 188px;
+    flex: initial;
+  }
+
+  .start-upload .doc-card {
+    flex: initial;
+  }
+}
+
+/* Typography: balanced headings and comfortable line measures */
+.hero-title,
+.panel-head h2,
+.section-head-row h2,
+.session-heading h1,
+.report-hero-main h2,
+.question-text,
+.completion-card h2,
+.empty-state h1,
+.settings-card-head h2,
+.settings-card-about h2,
+.feedback-card h2,
+.dimension-card h3,
+.practice-card h3 {
+  text-wrap: balance;
+}
+
+.hero-lede,
+.session-sub,
+.report-verdict,
+.dimension-comment,
+.feedback-card li,
+.timeline-question,
+.timeline-answer p,
+.turn-feedback > p,
+.section-head-row p,
+.settings-card-head p {
+  text-wrap: pretty;
+}
+
+.session-sub {
+  max-width: 72ch;
+}
+
+.report-verdict {
+  max-width: var(--measure);
+}
+
+.dimension-comment,
+.feedback-card li {
+  max-width: var(--measure);
+}
+
+.timeline-question {
+  max-width: 72ch;
+}
+
+.timeline-answer p {
+  max-width: 74ch;
+}
+
+.turn-feedback > p,
+.turn-feedback blockquote {
+  max-width: 72ch;
+}
+
+.section-head-row p {
+  max-width: var(--measure);
+}
+
+/* Settings: sidebar / master-detail layout with sticky section index */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.settings-layout .settings-grid {
+  min-width: 0;
+}
+
+.settings-aside {
+  position: sticky;
+  top: 100px;
+  align-self: start;
+  padding: 20px 16px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px 14px 28px 16px;
+  box-shadow: var(--shadow-soft);
+}
+
+.settings-aside-title {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 14px 8px 16px 10px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease, transform 0.25s ease;
+}
+
+.settings-nav-item:hover {
+  background: rgba(143, 163, 126, 0.16);
+  color: var(--ink);
+}
+
+.settings-nav-item.is-active {
+  background: var(--ink);
+  color: #faf6ec;
+}
+
+.settings-nav-item.is-active:hover {
+  background: var(--ink);
+  color: #faf6ec;
+}
+
+.settings-nav-index {
+  flex: none;
+  width: 17px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 600;
+  opacity: 0.62;
+}
+
+.settings-nav-item.is-active .settings-nav-index {
+  color: var(--clay-soft);
+  opacity: 1;
+}
+
+.settings-aside-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-aside-status .dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--clay);
+}
+
+.settings-aside-status.is-live .dot {
+  background: #5f8a63;
+}
+
+.settings-card {
+  scroll-margin-top: 104px;
+  container-type: inline-size;
+  container-name: settingscard;
+}
+
+@container settingscard (max-width: 620px) {
+  .form-grid,
+  .about-list {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-card-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
+/* Scroll containers: visible focus and comfortable touch scrolling */
+.trend-table-wrap {
+  scrollbar-gutter: stable;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+  border-radius: 10px;
+}
+
+.trend-table-wrap:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 4px;
+}
+
+.trend-scroll-hint {
+  display: none;
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (max-width: 980px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .settings-aside {
+    top: 84px;
+    z-index: 20;
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: rgba(250, 246, 236, 0.94);
+    backdrop-filter: blur(12px);
+  }
+
+  .settings-aside-title,
+  .settings-aside-status {
+    display: none;
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .settings-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .settings-nav-item {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 8px 12px;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+
+  .settings-card {
+    scroll-margin-top: 148px;
+  }
+
+  .hero-stage,
+  .hero-art {
+    max-width: 320px;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --shell-gutter: 22px;
+  }
+
+  .hero {
+    padding: 20px 0 28px;
+  }
+
+  .hero-grid {
+    gap: 16px;
+  }
+
+  .hero-stage {
+    max-width: 220px;
+  }
+
+  .hero-art {
+    max-width: 200px;
+  }
+
+  .hero-stage-caption {
+    display: none;
+  }
+
+  .home-grid.single .start-panel {
+    padding: 22px 18px;
+    border-radius: 24px 14px 28px 16px;
+  }
+
+  .start-upload .dropzone {
+    min-height: 176px;
+    flex: initial;
+  }
+
+  .start-upload .doc-card {
+    flex: initial;
+  }
+
+  .settings-aside {
+    top: 72px;
+  }
+
+  .settings-card {
+    scroll-margin-top: 138px;
+  }
+
+  .trend-scroll-hint {
+    display: block;
+  }
+
+  .trend-scroll-hint + .trend-table-wrap {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  :root {
+    --shell-gutter: 16px;
+  }
+
+  .header-cta {
+    width: 38px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .header-cta span.header-cta-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-nav-item {
+    transition: none;
+  }
+}

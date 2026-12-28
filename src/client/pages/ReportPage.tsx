@@ -616,7 +616,15 @@ function TrendsSection({ trends }: { trends: TrendPoint[] }) {
               )}
             </div>
           </div>
-          <div className="trend-table-wrap">
+          <p className="trend-scroll-hint" aria-hidden="true">
+            左右滑动表格，查看全部指标 →
+          </p>
+          <div
+            className="trend-table-wrap"
+            role="region"
+            aria-label="历史演练数据表（可横向滚动）"
+            tabIndex={0}
+          >
             <table className="trend-table">
               <thead>
                 <tr>

@@ -197,7 +197,7 @@ export function HomePage() {
       </section>
 
       <div className="home-grid single" id="start">
-        <section className="panel">
+        <section className="panel start-panel">
           <div className="panel-head">
             <span className="step-index">01</span>
             <div>
@@ -206,133 +206,139 @@ export function HomePage() {
             </div>
           </div>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ACCEPT}
-            className="visually-hidden"
-            onChange={(event) => void handleFile(event.target.files?.[0])}
-          />
-
           {modelReady === false && (
             <div className="alert alert-warn setup-notice">
               还没有配置模型 API Key，请先前往 <Link to="/settings">设置</Link> 填写后再开始演练。
             </div>
           )}
 
-          {!document ? (
-            <div
-              className={`dropzone ${dragging ? 'is-dragging' : ''} ${uploading ? 'is-busy' : ''}`}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={onDrop}
-              role="button"
-              tabIndex={0}
-              onClick={() => !uploading && fileInputRef.current?.click()}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  if (!uploading) fileInputRef.current?.click();
-                }
-              }}
-            >
-              <span className="dropzone-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6">
-                  <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d="M4.5 15.5v2.25A2.25 2.25 0 0 0 6.75 20h10.5a2.25 2.25 0 0 0 2.25-2.25V15.5" strokeLinecap="round" />
-                </svg>
-              </span>
-              <strong>{uploading ? '正在解析文档…' : '点击选择，或把文件拖到这里'}</strong>
-              <span className="dropzone-hint">
-                支持 PDF、PPTX、DOCX、Markdown、TXT · 单文件不超过 20MB
-                {STATIC_MODE ? ' · 在浏览器本地解析，不会上传到服务器' : ''}
-              </span>
-            </div>
-          ) : (
-            <div className="doc-card">
-              <div className="doc-card-top">
-                <div className="doc-badge" aria-hidden="true">DOC</div>
-                <div className="doc-meta">
-                  <strong className="doc-name" title={document.filename}>{document.filename}</strong>
-                  <span>
-                    {formatBytes(document.sizeBytes)} · {document.charCount.toLocaleString()} 字符 ·{' '}
-                    {document.sections.length} 个章节
-                    {document.pageCount ? ` · ${document.pageCount} 页` : ''}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-small"
-                  onClick={() => {
-                    setDocument(null);
-                    setUploadError('');
+          <div className="start-split">
+            <div className="start-upload">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPT}
+                className="visually-hidden"
+                onChange={(event) => void handleFile(event.target.files?.[0])}
+              />
+
+              {!document ? (
+                <div
+                  className={`dropzone ${dragging ? 'is-dragging' : ''} ${uploading ? 'is-busy' : ''}`}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={onDrop}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => !uploading && fileInputRef.current?.click()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      if (!uploading) fileInputRef.current?.click();
+                    }
                   }}
                 >
-                  更换文件
-                </button>
-              </div>
-              <ol className="section-list">
-                {document.sections.slice(0, 6).map((section) => (
-                  <li key={section.id}>
-                    <span className="section-title">{section.title || `段落 ${section.index + 1}`}</span>
-                    <span className="section-preview">
-                      {section.text.slice(0, 46)}
-                      {section.text.length > 46 ? '…' : ''}
-                    </span>
-                  </li>
-                ))}
-                {document.sections.length > 6 && (
-                  <li className="section-more">还有 {document.sections.length - 6} 个章节未展示</li>
-                )}
-              </ol>
+                  <span className="dropzone-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6">
+                      <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M4.5 15.5v2.25A2.25 2.25 0 0 0 6.75 20h10.5a2.25 2.25 0 0 0 2.25-2.25V15.5" strokeLinecap="round" />
+                    </svg>
+                  </span>
+                  <strong>{uploading ? '正在解析文档…' : '点击选择，或把文件拖到这里'}</strong>
+                  <span className="dropzone-hint">
+                    支持 PDF、PPTX、DOCX、Markdown、TXT · 单文件不超过 20MB
+                    {STATIC_MODE ? ' · 在浏览器本地解析，不会上传到服务器' : ''}
+                  </span>
+                </div>
+              ) : (
+                <div className="doc-card">
+                  <div className="doc-card-top">
+                    <div className="doc-badge" aria-hidden="true">DOC</div>
+                    <div className="doc-meta">
+                      <strong className="doc-name" title={document.filename}>{document.filename}</strong>
+                      <span>
+                        {formatBytes(document.sizeBytes)} · {document.charCount.toLocaleString()} 字符 ·{' '}
+                        {document.sections.length} 个章节
+                        {document.pageCount ? ` · ${document.pageCount} 页` : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      onClick={() => {
+                        setDocument(null);
+                        setUploadError('');
+                      }}
+                    >
+                      更换文件
+                    </button>
+                  </div>
+                  <ol className="section-list">
+                    {document.sections.slice(0, 6).map((section) => (
+                      <li key={section.id}>
+                        <span className="section-title">{section.title || `段落 ${section.index + 1}`}</span>
+                        <span className="section-preview">
+                          {section.text.slice(0, 46)}
+                          {section.text.length > 46 ? '…' : ''}
+                        </span>
+                      </li>
+                    ))}
+                    {document.sections.length > 6 && (
+                      <li className="section-more">还有 {document.sections.length - 6} 个章节未展示</li>
+                    )}
+                  </ol>
+                </div>
+              )}
+
+              {uploadError && <div className="alert alert-error">{uploadError}</div>}
             </div>
-          )}
 
-          {uploadError && <div className="alert alert-error">{uploadError}</div>}
+            <div className="start-details">
+              <label className="field">
+                <span>补充说明（可选）</span>
+                <textarea
+                  className="prompt-input"
+                  value={prompt}
+                  rows={3}
+                  maxLength={600}
+                  placeholder="例如：这是一次技术方案答辩，评委是架构师，重点追问选型理由、性能指标和风险。"
+                  onChange={(event) => setPrompt(event.target.value)}
+                />
+              </label>
 
-          <label className="field">
-            <span>补充说明（可选）</span>
-            <textarea
-              className="prompt-input"
-              value={prompt}
-              rows={3}
-              maxLength={600}
-              placeholder="例如：这是一次技术方案答辩，评委是架构师，重点追问选型理由、性能指标和风险。"
-              onChange={(event) => setPrompt(event.target.value)}
-            />
-          </label>
+              <label className="field">
+                <span>本次演练标题（可选）</span>
+                <input
+                  type="text"
+                  value={title}
+                  maxLength={60}
+                  placeholder={document ? `${document.filename.replace(/\.[^.]+$/, '')} · 演练` : '可留空'}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </label>
 
-          <label className="field">
-            <span>本次演练标题（可选）</span>
-            <input
-              type="text"
-              value={title}
-              maxLength={60}
-              placeholder={document ? `${document.filename.replace(/\.[^.]+$/, '')} · 演练` : '可留空'}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
+              {createError && <div className="alert alert-error">{createError}</div>}
 
-          {createError && <div className="alert alert-error">{createError}</div>}
-
-          <button
-            type="button"
-            className="btn btn-primary btn-large btn-block"
-            disabled={!document || creating || modelReady === false}
-            onClick={() => void start()}
-          >
-            {creating ? 'AI 正在匹配评委…' : '开始演练 →'}
-          </button>
-          <p className="field-note auto-note">
-            {!document
-              ? '先给我一份文档。'
-              : modelReady === false
-                ? '请先在设置中配置模型 API Key。'
-                : 'AI 会根据文档和补充说明自动匹配评委与评分标准。'}
-          </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-large btn-block"
+                disabled={!document || creating || modelReady === false}
+                onClick={() => void start()}
+              >
+                {creating ? 'AI 正在匹配评委…' : '开始演练 →'}
+              </button>
+              <p className="field-note auto-note">
+                {!document
+                  ? '先给我一份文档。'
+                  : modelReady === false
+                    ? '请先在设置中配置模型 API Key。'
+                    : 'AI 会根据文档和补充说明自动匹配评委与评分标准。'}
+              </p>
+            </div>
+          </div>
         </section>
       </div>
 
