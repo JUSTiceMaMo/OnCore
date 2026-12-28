@@ -142,6 +142,20 @@ export interface TtsSynthesisResponse {
   mime: string;
 }
 
+export interface TtsCloneInput {
+  file: Blob;
+  filename?: string;
+  name: string;
+  text: string;
+}
+
+export interface TtsCloneResponse {
+  ok: boolean;
+  uri: string;
+  name: string;
+  provider: 'openai-compatible';
+}
+
 export const api = {
   health: () => (STATIC_MODE ? staticApi.health() : request<HealthResponse>('/api/health')),
   getCatalog: () =>
@@ -157,6 +171,14 @@ export const api = {
   testTts: () => (STATIC_MODE ? staticApi.testTts() : request<TtsTestResponse>('/api/config/test-tts', { method: 'POST' })),
   synthesizeTts: (text: string) =>
     STATIC_MODE ? staticApi.synthesizeTts(text) : request<TtsSynthesisResponse>('/api/tts', jsonInit('POST', { text })),
+  cloneTtsVoice: (input: TtsCloneInput) => {
+    if (STATIC_MODE) return staticApi.cloneTtsVoice(input);
+    const form = new FormData();
+    form.append('file', input.file, input.filename || 'voice-sample.wav');
+    form.append('name', input.name);
+    form.append('text', input.text);
+    return request<TtsCloneResponse>('/api/tts/clone', { method: 'POST', body: form });
+  },
 
   uploadDocument: (file: File) => {
     if (STATIC_MODE) return staticApi.uploadDocument(file);

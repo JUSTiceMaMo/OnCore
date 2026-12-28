@@ -11,8 +11,9 @@ import {
   updateConfig,
   type ConfigPatch,
 } from '../config.js';
+import { normalizeTtsPatch } from '../../shared/tts.js';
 import { HttpError } from '../errors.js';
-import { createTtsProvider, testTts } from '../providers/tts.js';
+import { cloneTtsVoice, createTtsProvider, testTts } from '../providers/tts.js';
 import { testLlmConnection } from '../providers/llm.js';
 
 export const systemRoutes = new Hono();
@@ -72,12 +73,7 @@ systemRoutes.put('/config', async (c) => {
   }
 
   if (input.tts && typeof input.tts === 'object') {
-    const tts = input.tts as Record<string, unknown>;
-    const ttsPatch: NonNullable<ConfigPatch['tts']> = {};
-    if (tts.provider === 'edge-tts' || tts.provider === 'browser') ttsPatch.provider = tts.provider;
-    if (typeof tts.voice === 'string' && tts.voice.trim()) ttsPatch.voice = tts.voice.trim();
-    if (typeof tts.edgeTtsBin === 'string') ttsPatch.edgeTtsBin = tts.edgeTtsBin.trim() || 'edge-tts';
-    patch.tts = ttsPatch;
+    patch.tts = normalizeTtsPatch(input.tts, { allowEdgeTts: true });
   }
 
   if (input.asr && typeof input.asr === 'object') {
@@ -141,6 +137,41 @@ systemRoutes.post('/tts', async (c) => {
     const message = error instanceof Error ? error.message : String(error);
     console.warn('[tts] synthesis failed:', message);
     return c.json({ error: message, fallback: 'browser' }, 502);
+  }
+});
+
+systemRoutes.post('/tts/clone', async (c) => {
+  let body: Record<string, unknown>;
+  try {
+    body = (await c.req.parseBody()) as Record<string, unknown>;
+  } catch {
+    throw new HttpError(400, '请求必须是 multipart/form-data');
+  }
+  const fileValue = body.file;
+  const isFileLike = (value: unknown): value is File =>
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as File).arrayBuffer === 'function' &&
+    typeof (value as File).name === 'string';
+  if (!isFileLike(fileValue)) throw new HttpError(400, '缺少参考音频文件（file）');
+  if (fileValue.size <= 0) throw new HttpError(400, '参考音频为空');
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  if (!name) throw new HttpError(400, '请填写音色名称');
+  if (!text) throw new HttpError(400, '请填写参考音频对应的文字内容');
+  try {
+    const result = await cloneTtsVoice(getConfig(), {
+      file: fileValue,
+      filename: fileValue.name || 'voice-sample.wav',
+      name,
+      text,
+    });
+    return c.json({ ok: true, ...result });
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn('[tts] voice clone failed:', message);
+    return c.json({ error: message }, 502);
   }
 });
 

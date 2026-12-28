@@ -94,24 +94,6 @@ function intonationStatus(
     : { label: '起伏偏平', tone: 'mid' };
 }
 
-function ScoreRing({ score }: { score: number }) {
-  const clamped = Math.max(0, Math.min(100, score));
-  const tone = scoreTone(clamped);
-  return (
-    <div
-      className={`score-ring tone-${tone}`}
-      style={{ ['--score-angle' as string]: `${clamped * 3.6}deg` }}
-      role="img"
-      aria-label={`综合得分 ${Math.round(clamped)} 分（满分 100）`}
-    >
-      <div className="score-ring-inner">
-        <strong>{Math.round(clamped)}</strong>
-        <span>/ 100</span>
-      </div>
-    </div>
-  );
-}
-
 function scoreVerdict(score: number): string {
   if (score >= 85) return '表达成熟，可以直接走上正式汇报台。';
   if (score >= 70) return '整体扎实，补强最弱维度后会更稳。';
@@ -119,38 +101,51 @@ function scoreVerdict(score: number): string {
   return '还有明显提升空间，建议按改进项再练一轮。';
 }
 
-function DimensionCard({ dimension }: { dimension: DimensionResult }) {
+function DimensionCard({
+  dimension,
+  index,
+  turnNumberById,
+}: {
+  dimension: DimensionResult;
+  index: number;
+  turnNumberById: Map<string, number>;
+}) {
   const tone = scoreTone(dimension.normalized);
   return (
-    <article className={`dimension-card tone-${tone}`}>
-      <div className="dimension-head">
-        <div>
-          <h3>{dimension.name}</h3>
-          <span className="dimension-weight">权重 {Math.round(dimension.weight * 100)}%</span>
+    <article className={`dim-row tone-${tone} ${tone === 'low' ? 'is-low' : ''}`}>
+      <span className="dim-no">{String(index + 1).padStart(2, '0')}</span>
+      <div>
+        <div className="dim-head">
+          <h3 className="dim-name">{dimension.name}</h3>
+          <span className="dim-en">
+            权重 {Math.round(dimension.weight * 100)}% · 折算 {Math.round(dimension.normalized)} / 100
+          </span>
+          <span className="dim-score">
+            {dimension.score.toFixed(1)}
+            <small> / {dimension.max}</small>
+          </span>
         </div>
-        <div className="dimension-score">
-          <strong>{dimension.score.toFixed(1)}</strong>
-          <span>/ {dimension.max}</span>
+        <div className="dim-track" aria-hidden="true">
+          <span
+            className="dim-fill"
+            style={{ width: `${Math.max(0, Math.min(100, dimension.normalized))}%` }}
+          />
         </div>
+        <p className="dim-comment">{dimension.comment}</p>
+        {dimension.evidence.length > 0 && (
+          <div className="dim-evidence">
+            {dimension.evidence.map((item, evidenceIndex) => {
+              const turnNo = turnNumberById.get(item.turnId);
+              return (
+                <p key={`${item.turnId}-${evidenceIndex}`} className="dim-quote">
+                  “{item.quote}”
+                  {turnNo !== undefined && <span className="dim-quote-meta">第 {turnNo} 轮</span>}
+                </p>
+              );
+            })}
+          </div>
+        )}
       </div>
-      <div className="score-bar" aria-hidden="true">
-        <span style={{ width: `${Math.max(0, Math.min(100, dimension.normalized))}%` }} />
-      </div>
-      <div className="dimension-meta">
-        <span>折算 {Math.round(dimension.normalized)} / 100</span>
-      </div>
-      <p className="dimension-comment">{dimension.comment}</p>
-      {dimension.evidence.length > 0 && (
-        <div className="evidence-list">
-          {dimension.evidence.map((item, index) => (
-            <blockquote key={`${item.turnId}-${index}`}>
-              <span className="quote-mark" aria-hidden="true">“</span>
-              {item.quote}
-              <span className="quote-mark" aria-hidden="true">”</span>
-            </blockquote>
-          ))}
-        </div>
-      )}
     </article>
   );
 }
@@ -555,19 +550,22 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
   );
 }
 
-function TrendsSection({ trends }: { trends: TrendPoint[] }) {
+function TrendsSection({ trends, sectionNo = '05' }: { trends: TrendPoint[]; sectionNo?: string }) {
   const points = [...trends].sort((a, b) => a.endedAt.localeCompare(b.endedAt));
   const current = points[points.length - 1];
   const previous = points.length > 1 ? points[points.length - 2] : null;
   const deltas = previous && current ? buildDeltas(previous, current) : [];
 
   return (
-    <section className="report-section">
-      <div className="section-head-row">
-        <div>
-          <h2>历史趋势</h2>
-          <p>对比同一文档 + 同一场景的最近演练（最多 6 次）。声学指标仅统计带音频分析的场次。</p>
-        </div>
+    <section className="report-section" id="trends">
+      <div className="section-bar">
+        <span className="section-bar-main">
+          <span className="section-no">{sectionNo} /</span>
+          <span className="section-bar-title">
+            历史趋势 <em>同一文档 + 同一场景的最近演练（最多 6 次）</em>
+          </span>
+        </span>
+        <span className="section-bar-meta">声学指标仅统计带音频分析的场次</span>
       </div>
       {points.length <= 1 ? (
         <div className="trend-panel trend-empty">
@@ -789,12 +787,15 @@ export function ReportPage() {
 
   if (error && !session) {
     return (
-      <div className="empty-state">
-        <h1>无法加载报告</h1>
-        <p>{error}</p>
-        <Link className="btn btn-primary" to="/">
-          回到首页
-        </Link>
+      <div className="empty-state editorial-panel">
+        <div className="empty-state-body">
+          <p className="eyebrow">无法加载</p>
+          <h1>无法加载报告</h1>
+          <p>{error}</p>
+          <Link className="btn btn-primary" to="/">
+            回到首页
+          </Link>
+        </div>
       </div>
     );
   }
@@ -806,27 +807,31 @@ export function ReportPage() {
   report?.turnEvaluations.forEach((item) => turnEvalById.set(item.turnId, item));
   const turnMetricById = new Map<string, TurnDeliveryMetrics>();
   (report?.turnMetrics ?? []).forEach((item) => turnMetricById.set(item.turnId, item));
+  const turnNumberById = new Map<string, number>();
+  session.turns.forEach((turn, index) => turnNumberById.set(turn.id, index + 1));
 
   if (!report) {
     return (
-      <div className="empty-state">
-        <p className="eyebrow">REPORT PENDING</p>
-        <h1>这次演练还没有生成报告</h1>
-        <p>
-          {session.turns.length > 0
-            ? `已经完成 ${session.turns.length} 轮作答，可以现在生成报告。`
-            : '还没有作答记录，先回去完成至少一轮回答。'}
-        </p>
-        {error && <div className="alert alert-error">{error}</div>}
-        <div className="button-row">
-          {session.turns.length > 0 && (
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void generateReport()}>
-              {busy ? '正在生成…' : '生成评价报告'}
-            </button>
-          )}
-          <Link className="btn btn-secondary" to={`/sessions/${session.id}`}>
-            回到演练
-          </Link>
+      <div className="empty-state editorial-panel">
+        <div className="empty-state-body">
+          <p className="eyebrow">尚未生成报告</p>
+          <h1>这次演练还没有生成报告</h1>
+          <p>
+            {session.turns.length > 0
+              ? `已经完成 ${session.turns.length} 轮作答，可以现在生成报告。`
+              : '还没有作答记录，先回去完成至少一轮回答。'}
+          </p>
+          {error && <div className="alert alert-error">{error}</div>}
+          <div className="button-row">
+            {session.turns.length > 0 && (
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void generateReport()}>
+                {busy ? '正在生成…' : '生成评价报告'}
+              </button>
+            )}
+            <Link className="btn btn-secondary" to={`/sessions/${session.id}`}>
+              回到演练
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -835,176 +840,237 @@ export function ReportPage() {
   const totalDuration = report.metrics.totalAnswerDurationSec;
   const targets = report.speechTargets ?? DEFAULT_SPEECH_TARGETS;
   const audio = report.metrics.audio;
+  const hasTrends = Boolean(report.trends && report.trends.length > 0);
+  const notesNo = hasTrends ? '06' : '05';
 
   return (
     <div className="report-page">
-      <div className="report-topbar">
+      <header className="report-head">
         <div className="session-heading">
           <Link to="/" className="back-link">
             ← 返回首页
           </Link>
+          <p className="view-kicker">评估报告 / 校样终审</p>
           <h1>评价报告</h1>
           <p className="session-sub">
             {session.title} · {session.scenarioName} · {session.documentName}
           </p>
         </div>
-        <div className="button-row">
-          <button
-            type="button"
-            className="btn btn-secondary btn-small"
-            disabled={Boolean(exporting)}
-            onClick={() => void exportReport('md')}
-          >
-            {exporting === 'md' ? '正在导出…' : '导出 Markdown'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-small"
-            disabled={Boolean(exporting)}
-            onClick={() => void exportReport('json')}
-          >
-            {exporting === 'json' ? '正在导出…' : '导出会话 JSON'}
-          </button>
-          <button type="button" className="btn btn-secondary btn-small" onClick={() => window.print()}>
-            打印 / 存为 PDF
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-small"
-            disabled={busy}
-            onClick={() => void retryLast()}
-          >
-            重答最后一轮
-          </button>
-          <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={() => void practiceAgain()}>
-            用同一材料再练一次
-          </button>
-          <Link className="btn btn-primary btn-small" to="/">
-            新建演练
-          </Link>
+        <div className="report-actions">
+          <div className="button-row">
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              disabled={Boolean(exporting)}
+              onClick={() => void exportReport('md')}
+            >
+              {exporting === 'md' ? '正在导出…' : '导出 Markdown'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              disabled={Boolean(exporting)}
+              onClick={() => void exportReport('json')}
+            >
+              {exporting === 'json' ? '正在导出…' : '导出会话 JSON'}
+            </button>
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => window.print()}>
+              打印 / 存为 PDF
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              disabled={busy}
+              onClick={() => void retryLast()}
+            >
+              重答最后一轮
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              disabled={busy}
+              onClick={() => void practiceAgain()}
+            >
+              用同一材料再练一次
+            </button>
+            <Link className="btn btn-primary btn-small" to="/">
+              新建演练
+            </Link>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {error && <div className="alert alert-error">{error}</div>}
+      {error && (
+        <div className="report-alert">
+          <div className="alert alert-error">{error}</div>
+        </div>
+      )}
 
-      <section className="report-hero">
-        <ScoreRing score={report.overallScore} />
-        <div className="report-hero-main">
-          <p className="eyebrow">OVERALL EVALUATION</p>
-          <h2>综合得分 {Math.round(report.overallScore)} 分</h2>
-          <p className="report-verdict">{scoreVerdict(report.overallScore)}</p>
-          <div className="report-meta-row">
-            <span>评价体系：{session.rubricName}</span>
-            <span>评审：{report.judgeProvider}{report.judgeModel ? ` / ${report.judgeModel}` : ''}</span>
-            <span>生成于 {formatDateTime(report.generatedAt)}</span>
-            {audio && (
-              <span>
-                音频分析覆盖 {audio.audioTurnCount}/{audio.recordedTurnCount} 轮录音
-              </span>
-            )}
+      <section className="report-section" id="summary">
+        <div className="section-bar">
+          <span className="section-bar-main">
+            <span className="section-no">01 /</span>
+            <span className="section-bar-title">
+              终审校样 <em>综合得分与分维度评价</em>
+            </span>
+          </span>
+          <span className="section-bar-meta">评价体系 · {session.rubricName}</span>
+        </div>
+
+        <div className="report-grid">
+          <aside className="report-side">
+            <div className="score-sheet">
+              <span className="score-kicker">综合得分 / 校样</span>
+              <span className="stamp">校样已生成</span>
+              <div className="score-main">
+                <strong className="score-num">{Math.round(report.overallScore)}</strong>
+                <span className="score-denom">/ 100</span>
+              </div>
+              <p className="score-note">{scoreVerdict(report.overallScore)}</p>
+              <div className="score-meta">
+                <span>
+                  评价体系 <b>{session.rubricName}</b>
+                </span>
+                <span>
+                  评审 <b>{report.judgeProvider}{report.judgeModel ? ` / ${report.judgeModel}` : ''}</b>
+                </span>
+                <span>
+                  生成于 <b>{formatDateTime(report.generatedAt)}</b>
+                </span>
+                {audio && (
+                  <span>
+                    音频分析覆盖 <b>{audio.audioTurnCount}/{audio.recordedTurnCount} 轮录音</b>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="list-block">
+              <h4>
+                <span>01</span> 做得好的地方
+              </h4>
+              <ul>
+                {report.strengths.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="list-block">
+              <h4>
+                <span>02</span> 优先改进
+              </h4>
+              <ul>
+                {report.improvements.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+
+          <div className="report-main">
+            <div className="metric-strip report-metric-strip" aria-label="客观指标概览">
+              <div className="metric-cell">
+                <span className="metric-label">作答轮数</span>
+                <span className="metric-value">{report.metrics.answerCount}</span>
+              </div>
+              <div className="metric-cell">
+                <span className="metric-label">回答总时长</span>
+                <span className="metric-value">{formatClock(totalDuration)}</span>
+              </div>
+              <div className="metric-cell">
+                <span className="metric-label">有效语速</span>
+                <span className="metric-value">
+                  {report.metrics.speechRateCharsPerMin > 0
+                    ? `${Math.round(report.metrics.speechRateCharsPerMin)} 字/分`
+                    : '—'}
+                </span>
+                <span className="metric-tag">{audio ? '已剔除停顿时长' : '无音频分析'}</span>
+              </div>
+              <div className="metric-cell">
+                <span className="metric-label">口头禅</span>
+                <span className="metric-value">{report.metrics.fillerCount} 次</span>
+                <span className="metric-tag">{report.metrics.fillerRatio.toFixed(1)} 次/百字</span>
+              </div>
+              <div className="metric-cell">
+                <span className="metric-label">平均回答</span>
+                <span className="metric-value">{Math.round(report.metrics.avgAnswerChars)} 字</span>
+              </div>
+            </div>
+
+            <div className="dim-table">
+              <div className="dim-table-head">
+                <h3>分维度评价</h3>
+                <span>每个维度按 1–5 分量表评分，并折算为百分制加权到综合得分。</span>
+              </div>
+              {report.dimensions.map((dimension, index) => (
+                <DimensionCard
+                  key={dimension.dimensionId}
+                  dimension={dimension}
+                  index={index}
+                  turnNumberById={turnNumberById}
+                />
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="metric-strip" aria-label="客观指标概览">
-        <div>
-          <span>作答轮数</span>
-          <strong>{report.metrics.answerCount}</strong>
+      <section className="report-section" id="delivery">
+        <div className="section-bar">
+          <span className="section-bar-main">
+            <span className="section-no">02 /</span>
+            <span className="section-bar-title">
+              交付表现 <em>语速 · 停顿 · 音量 · 口头禅 · 语调</em>
+            </span>
+          </span>
+          <span className="section-bar-meta">客观指标</span>
         </div>
-        <div>
-          <span>回答总时长</span>
-          <strong>{formatClock(totalDuration)}</strong>
-        </div>
-        <div>
-          <span>有效语速</span>
-          <strong>
-            {report.metrics.speechRateCharsPerMin > 0
-              ? `${Math.round(report.metrics.speechRateCharsPerMin)} 字/分`
-              : '—'}
-          </strong>
-          <small>{audio ? '已剔除停顿时长' : '无音频分析'}</small>
-        </div>
-        <div>
-          <span>口头禅</span>
-          <strong>{report.metrics.fillerCount} 次</strong>
-          <small>{report.metrics.fillerRatio.toFixed(1)} 次/百字</small>
-        </div>
-        <div>
-          <span>平均回答</span>
-          <strong>{Math.round(report.metrics.avgAnswerChars)} 字</strong>
-        </div>
-      </section>
-
-      <section className="report-section">
-        <div className="section-head-row">
-          <div>
-            <h2>交付表现</h2>
-            <p>有效语速按发声时长计算；音量稳定性仅表示本次录音内的相对波动，不评价绝对音量。</p>
-          </div>
-        </div>
+        <p className="section-intro">
+          有效语速按发声时长计算；音量稳定性仅表示本次录音内的相对波动，不评价绝对音量。
+        </p>
         <DeliveryCards metrics={report.metrics} targets={targets} />
       </section>
 
-      <section className="report-section">
-        <div className="section-head-row">
-          <div>
-            <h2>分维度评价</h2>
-            <p>每个维度按 1–5 分量表评分，并折算为百分制加权到综合得分。</p>
-          </div>
+      <section className="report-section" id="practice">
+        <div className="section-bar">
+          <span className="section-bar-main">
+            <span className="section-no">03 /</span>
+            <span className="section-bar-title">
+              下一轮练习建议 <em>按优先级排列</em>
+            </span>
+          </span>
+          <span className="section-bar-meta">可直接用作下一轮演练目标</span>
         </div>
-        <div className="dimension-grid">
-          {report.dimensions.map((dimension) => (
-            <DimensionCard key={dimension.dimensionId} dimension={dimension} />
-          ))}
-        </div>
-      </section>
-
-      <section className="feedback-grid">
-        <article className="feedback-card feedback-good">
-          <h2>做得好的地方</h2>
-          <ul>
-            {report.strengths.map((item, index) => (
-              <li key={index}>{item}</li>
-            ))}
-          </ul>
-        </article>
-        <article className="feedback-card feedback-improve">
-          <h2>优先改进</h2>
-          <ul>
-            {report.improvements.map((item, index) => (
-              <li key={index}>{item}</li>
-            ))}
-          </ul>
-        </article>
-      </section>
-
-      <section className="report-section">
-        <div className="section-head-row">
-          <div>
-            <h2>下一轮练习建议</h2>
-            <p>按本次最需要改善的交付信号生成，按优先级从高到低排列，可直接用作下一轮演练目标。</p>
-          </div>
-        </div>
+        <p className="section-intro">
+          按本次最需要改善的交付信号生成，按优先级从高到低排列，可直接用作下一轮演练目标。
+        </p>
         <PracticePlan plan={report.practicePlan} />
       </section>
 
-      <section className="report-section">
-        <div className="section-head-row">
-          <div>
-            <h2>时间轴回放</h2>
-            <p>按作答顺序回看每一轮的问题、回答转写与录音，并对照评审意见复盘；口头禅已在转写中按类别高亮。</p>
-          </div>
-          {report.metrics.fillerCount > 0 && (
-            <div className="filler-legend" aria-label="口头禅高亮图例">
-              {FILLER_CATEGORIES.map((category) => (
-                <span key={category}>
-                  <i className={`filler-dot filler-${category}`} aria-hidden="true" />
-                  {FILLER_CATEGORY_LABEL[category]}
-                </span>
-              ))}
-            </div>
-          )}
+      <section className="report-section" id="timeline">
+        <div className="section-bar">
+          <span className="section-bar-main">
+            <span className="section-no">04 /</span>
+            <span className="section-bar-title">
+              时间轴回放 <em>逐轮问答 · 转写 · 录音 · 评审</em>
+            </span>
+          </span>
+          <span className="section-bar-meta">{session.turns.length} 轮作答</span>
         </div>
+        <p className="section-intro">
+          按作答顺序回看每一轮的问题、回答转写与录音，并对照评审意见复盘；口头禅已在转写中按类别高亮。
+        </p>
+        {report.metrics.fillerCount > 0 && (
+          <div className="filler-legend" aria-label="口头禅高亮图例">
+            {FILLER_CATEGORIES.map((category) => (
+              <span key={category}>
+                <i className={`filler-dot filler-${category}`} aria-hidden="true" />
+                {FILLER_CATEGORY_LABEL[category]}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="timeline">
           {session.turns.map((turn, index) => {
             const evaluation = turnEvalById.get(turn.id);
@@ -1014,7 +1080,7 @@ export function ReportPage() {
             return (
               <article key={turn.id} className="timeline-item">
                 <div className="timeline-marker">
-                  <span>{index + 1}</span>
+                  <span>{String(index + 1).padStart(2, '0')}</span>
                 </div>
                 <div className="timeline-body">
                   <div className="timeline-head">
@@ -1086,11 +1152,16 @@ export function ReportPage() {
         </div>
       </section>
 
-      {report.trends && report.trends.length > 0 && <TrendsSection trends={report.trends} />}
+      {hasTrends && report.trends && <TrendsSection trends={report.trends} />}
 
       {report.notes.length > 0 && (
-        <section className="report-notes">
-          <h3>评分说明</h3>
+        <section className="report-section report-notes" id="notes">
+          <div className="section-bar">
+            <span className="section-bar-main">
+              <span className="section-no">{notesNo} /</span>
+              <span className="section-bar-title">评分说明</span>
+            </span>
+          </div>
           <ul>
             {report.notes.map((note, index) => (
               <li key={index}>{note}</li>

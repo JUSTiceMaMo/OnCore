@@ -12,9 +12,19 @@ import type {
   SessionSummary,
   TurnAudioAnalysis,
 } from '../../shared/types.js';
+import { requestOpenAiCompatibleSpeech, uploadOpenAiCompatibleVoice } from '../../shared/tts.js';
 import { testLlmConnection } from '../../server/providers/llm.js';
 import { ApiError } from '../errors.js';
-import type { AnswerResponse, FinishResponse, HealthResponse, LlmTestResponse, TtsSynthesisResponse, TtsTestResponse } from '../api.js';
+import type {
+  AnswerResponse,
+  FinishResponse,
+  HealthResponse,
+  LlmTestResponse,
+  TtsCloneInput,
+  TtsCloneResponse,
+  TtsSynthesisResponse,
+  TtsTestResponse,
+} from '../api.js';
 import { listStaticRubrics, listStaticScenarios } from './catalog.js';
 import {
   assertStaticConfigInput,
@@ -27,6 +37,23 @@ import { staticEngine } from './engine.js';
 import { StaticHttpError } from './errors.js';
 
 const audioObjectUrls = new Map<string, string>();
+const ttsObjectUrls = new Map<string, string>();
+
+function cacheTtsBlobUrl(key: string, blob: Blob): string {
+  const existing = ttsObjectUrls.get(key);
+  if (existing) return existing;
+  const url = URL.createObjectURL(blob);
+  ttsObjectUrls.set(key, url);
+  if (ttsObjectUrls.size > 24) {
+    const oldest = ttsObjectUrls.keys().next().value;
+    if (oldest !== undefined) {
+      const oldUrl = ttsObjectUrls.get(oldest);
+      ttsObjectUrls.delete(oldest);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+    }
+  }
+  return url;
+}
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -66,7 +93,7 @@ export const staticApi = {
           llmConfiguredProvider: config.llm.provider,
           llmModel: config.llm.model,
           llmConfigured,
-          ttsProvider: 'browser',
+          ttsProvider: config.tts.provider,
           ttsVoice: config.tts.voice,
           asrProvider: 'browser',
         },
@@ -93,6 +120,36 @@ export const staticApi = {
 
   testTts: () =>
     guard<TtsTestResponse>(async () => {
+      const config = await getStaticConfig();
+      if (config.tts.provider === 'openai-compatible') {
+        const startedAt = Date.now();
+        try {
+          await requestOpenAiCompatibleSpeech({
+            baseUrl: config.tts.baseUrl,
+            apiKey: config.tts.apiKey,
+            model: config.tts.model,
+            voice: config.tts.voice,
+            text: '这是一段语音测试。如果你能听到这句话，说明语音播报工作正常。',
+            responseFormat: 'mp3',
+            timeoutMs: 45_000,
+          });
+          return {
+            ok: true,
+            provider: 'openai-compatible',
+            voice: config.tts.voice,
+            latencyMs: Date.now() - startedAt,
+            cached: false,
+          };
+        } catch (error) {
+          return {
+            ok: false,
+            provider: 'openai-compatible',
+            voice: config.tts.voice,
+            latencyMs: Date.now() - startedAt,
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
+      }
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         return {
           ok: false,
@@ -107,10 +164,68 @@ export const staticApi = {
       };
     }),
 
-  synthesizeTts: (_text: string) =>
+  synthesizeTts: (text: string) =>
     guard<TtsSynthesisResponse>(async () => {
-      // Static mode always reads questions with speechSynthesis; callers fall back on 503.
-      throw new StaticHttpError(503, '当前为浏览器朗读模式', { fallback: 'browser' });
+      const config = await getStaticConfig();
+      if (config.tts.provider !== 'openai-compatible') {
+        // Browser speechSynthesis mode; callers fall back on 503.
+        throw new StaticHttpError(503, '当前为浏览器朗读模式', { fallback: 'browser' });
+      }
+      const clean = text.trim();
+      if (!clean) throw new StaticHttpError(400, '缺少要朗读的文本');
+      let blob: Blob;
+      try {
+        blob = await requestOpenAiCompatibleSpeech({
+          baseUrl: config.tts.baseUrl,
+          apiKey: config.tts.apiKey,
+          model: config.tts.model,
+          voice: config.tts.voice,
+          text: clean,
+          responseFormat: 'mp3',
+        });
+      } catch (error) {
+        throw new StaticHttpError(502, error instanceof Error ? error.message : 'TTS 合成失败');
+      }
+      const normalizedBlob = blob.type.startsWith('audio/') ? blob : new Blob([blob], { type: 'audio/mpeg' });
+      const key = `${config.tts.model}:${config.tts.voice}:${clean}`;
+      const url = cacheTtsBlobUrl(key, normalizedBlob);
+      return {
+        url,
+        voice: config.tts.voice,
+        cached: false,
+        mime: normalizedBlob.type || 'audio/mpeg',
+      };
+    }),
+
+  cloneTtsVoice: (input: TtsCloneInput) =>
+    guard<TtsCloneResponse>(async () => {
+      const config = await getStaticConfig();
+      if (config.tts.provider !== 'openai-compatible') {
+        throw new StaticHttpError(400, '请先在设置中把 TTS 引擎切换为 OpenAI 兼容并保存');
+      }
+      if (!config.tts.baseUrl.trim()) throw new StaticHttpError(400, '尚未填写 TTS Base URL');
+      if (!config.tts.apiKey.trim()) throw new StaticHttpError(400, '尚未填写 TTS API Key');
+      const name = input.name.trim();
+      const text = input.text.trim();
+      if (!name) throw new StaticHttpError(400, '请填写音色名称');
+      if (name.length > 40) throw new StaticHttpError(400, '音色名称不能超过 40 个字符');
+      if (!text) throw new StaticHttpError(400, '请填写参考音频对应的文字内容（声音复刻通常必需）');
+      if (!input.file || input.file.size <= 0) throw new StaticHttpError(400, '缺少参考音频文件');
+      if (input.file.size > 10 * 1024 * 1024) throw new StaticHttpError(413, '参考音频不能超过 10MB');
+      try {
+        const result = await uploadOpenAiCompatibleVoice({
+          baseUrl: config.tts.baseUrl,
+          apiKey: config.tts.apiKey,
+          clonePath: config.tts.clonePath,
+          name,
+          text,
+          file: input.file,
+          filename: input.filename || 'voice-sample.wav',
+        });
+        return { ok: true, uri: result.uri, name: result.name, provider: 'openai-compatible' };
+      } catch (error) {
+        throw new StaticHttpError(502, error instanceof Error ? error.message : '音色创建失败');
+      }
     }),
 
   uploadDocument: (file: File) =>

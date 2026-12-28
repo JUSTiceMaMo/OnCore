@@ -1,4 +1,13 @@
-import type { AppConfig, AsrConfig, LlmConfig, ProviderKind, PublicAppConfig, TtsConfig } from '../../shared/types.js';
+import {
+  DEFAULT_OPENAI_TTS_VOICE,
+  DEFAULT_TTS_BASE_URL,
+  DEFAULT_TTS_CLONE_PATH,
+  DEFAULT_TTS_MODEL,
+  normalizeTtsPatch,
+  normalizeVoiceProfiles,
+  parseTtsProvider,
+} from '../../shared/tts.js';
+import type { AppConfig, AsrConfig, LlmConfig, ProviderKind, PublicAppConfig, TtsConfig, TtsProviderKind } from '../../shared/types.js';
 import { staticDb } from './db.js';
 import { StaticHttpError } from './errors.js';
 
@@ -29,6 +38,11 @@ function defaultConfig(): AppConfig {
       provider: 'browser',
       voice: 'browser-default',
       edgeTtsBin: 'edge-tts',
+      baseUrl: DEFAULT_TTS_BASE_URL,
+      apiKey: '',
+      model: DEFAULT_TTS_MODEL,
+      clonePath: DEFAULT_TTS_CLONE_PATH,
+      voiceProfiles: [],
     },
     asr: {
       provider: 'browser',
@@ -43,6 +57,21 @@ export async function getStaticConfig(): Promise<AppConfig> {
   const storedLlm = stored.llm ?? {};
   const hasStoredKey = Object.prototype.hasOwnProperty.call(storedLlm, 'apiKey');
   const provider: ProviderKind = 'openai-compatible';
+  const storedTts = stored.tts ?? {};
+  const hasStoredTtsKey = Object.prototype.hasOwnProperty.call(storedTts, 'apiKey');
+  // Static build has no Node sidecar: only browser speechSynthesis or direct
+  // OpenAI-compatible TTS requests from the browser are possible.
+  const ttsProvider: TtsProviderKind = parseTtsProvider(storedTts.provider, false) ?? 'browser';
+  const tts: TtsConfig = {
+    ...base.tts,
+    ...storedTts,
+    provider: ttsProvider,
+    apiKey: hasStoredTtsKey ? (storedTts.apiKey ?? '') : base.tts.apiKey,
+    voiceProfiles: normalizeVoiceProfiles(storedTts.voiceProfiles ?? base.tts.voiceProfiles),
+  };
+  if (ttsProvider === 'openai-compatible' && (!tts.voice.trim() || tts.voice === 'browser-default')) {
+    tts.voice = DEFAULT_OPENAI_TTS_VOICE;
+  }
 
   return {
     llm: {
@@ -51,8 +80,7 @@ export async function getStaticConfig(): Promise<AppConfig> {
       provider,
       apiKey: hasStoredKey ? (storedLlm.apiKey ?? '') : base.llm.apiKey,
     },
-    // The static build has no Node sidecar, so speech synthesis is always in-browser.
-    tts: { ...base.tts, ...(stored.tts ?? {}), provider: 'browser' },
+    tts,
     asr: { ...base.asr, ...(stored.asr ?? {}), provider: 'browser' },
   };
 }
@@ -69,8 +97,17 @@ export async function updateStaticConfig(patch: StaticConfigPatch): Promise<Publ
     next.llm = llm;
   }
   if (patch.tts) {
-    const { provider: _ignored, ...ttsRest } = patch.tts;
-    next.tts = { ...(stored.tts ?? {}), ...ttsRest, provider: 'browser' };
+    const { apiKey, voiceProfiles, ...ttsRest } = patch.tts;
+    const previous = stored.tts ?? {};
+    let provider: TtsProviderKind = 'browser';
+    if (patch.tts.provider === 'openai-compatible') provider = 'openai-compatible';
+    else if (patch.tts.provider === 'browser') provider = 'browser';
+    else provider = parseTtsProvider(previous.provider, false) ?? 'browser';
+    const tts: Partial<TtsConfig> = { ...previous, ...ttsRest, provider };
+    // An absent apiKey must not erase the previously saved TTS key.
+    if (apiKey !== undefined) tts.apiKey = apiKey;
+    if (voiceProfiles !== undefined) tts.voiceProfiles = normalizeVoiceProfiles(voiceProfiles);
+    next.tts = tts;
   }
   if (patch.asr) next.asr = { ...(stored.asr ?? {}), ...patch.asr, provider: 'browser' };
 
@@ -80,13 +117,18 @@ export async function updateStaticConfig(patch: StaticConfigPatch): Promise<Publ
 
 export function toPublicStaticConfig(config: AppConfig): PublicAppConfig {
   const { apiKey, ...safeLlm } = config.llm;
+  const { apiKey: ttsApiKey, ...safeTts } = config.tts;
   return {
     llm: {
       ...safeLlm,
       hasApiKey: Boolean(apiKey),
       apiKeyPreview: apiKey ? `••••${apiKey.slice(-4)}` : '',
     },
-    tts: config.tts,
+    tts: {
+      ...safeTts,
+      hasApiKey: Boolean(ttsApiKey),
+      apiKeyPreview: ttsApiKey ? `••••${ttsApiKey.slice(-4)}` : '',
+    },
     asr: config.asr,
   };
 }
@@ -112,10 +154,7 @@ export function normalizeStaticConfigPatch(input: Record<string, unknown>): Stat
   }
 
   if (input.tts && typeof input.tts === 'object') {
-    const tts = input.tts as Record<string, unknown>;
-    const ttsPatch: Partial<TtsConfig> = { provider: 'browser' };
-    if (typeof tts.voice === 'string' && tts.voice.trim()) ttsPatch.voice = tts.voice.trim();
-    patch.tts = ttsPatch;
+    patch.tts = normalizeTtsPatch(input.tts, { allowEdgeTts: false });
   }
 
   if (input.asr && typeof input.asr === 'object') {

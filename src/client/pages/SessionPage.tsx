@@ -81,6 +81,11 @@ function errorText(error: unknown, fallback: string): string {
   return fallback;
 }
 
+const WAVE_BARS = [
+  18, 34, 52, 68, 44, 76, 90, 58, 36, 72, 96, 80, 50, 32, 60, 86, 70, 46, 92, 74, 40, 28, 54, 82, 66,
+  38, 48, 76, 58, 34, 62, 88, 70, 42, 30, 52, 80, 60, 36, 50, 84, 66, 40, 26, 48, 72, 56, 32,
+];
+
 export function SessionPage() {
   const { sessionId = '' } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
@@ -178,10 +183,6 @@ export function SessionPage() {
     stopSpeakingInternal();
     setTtsState('loading');
     setTtsNote('');
-    if (STATIC_MODE) {
-      fallbackSpeak(clean);
-      return;
-    }
     try {
       const res = await api.synthesizeTts(clean);
       const audio = new Audio(res.url);
@@ -735,12 +736,15 @@ export function SessionPage() {
 
   if (error && !session) {
     return (
-      <div className="empty-state">
-        <h1>无法打开这次演练</h1>
-        <p>{error}</p>
-        <Link className="btn btn-primary" to="/">
-          回到首页
-        </Link>
+      <div className="empty-state editorial-panel">
+        <div className="empty-state-body">
+          <p className="eyebrow">无法打开</p>
+          <h1>无法打开这次演练</h1>
+          <p>{error}</p>
+          <Link className="btn btn-primary" to="/">
+            回到首页
+          </Link>
+        </div>
       </div>
     );
   }
@@ -750,20 +754,22 @@ export function SessionPage() {
   if (session.status === 'finished') {
     const score = session.report?.overallScore;
     return (
-      <div className="empty-state">
-        <p className="eyebrow">SESSION FINISHED</p>
-        <h1>这次演练已经结束</h1>
-        <p>
-          {session.title}
-          {typeof score === 'number' ? ` · 综合得分 ${Math.round(score)}` : ''}
-        </p>
-        <div className="button-row">
-          <Link className="btn btn-primary" to={`/sessions/${session.id}/report`}>
-            查看评价报告
-          </Link>
-          <Link className="btn btn-secondary" to="/">
-            回到首页
-          </Link>
+      <div className="empty-state editorial-panel">
+        <div className="empty-state-body">
+          <p className="eyebrow">演练已结束</p>
+          <h1>这次演练已经结束</h1>
+          <p>
+            {session.title}
+            {typeof score === 'number' ? ` · 综合得分 ${Math.round(score)}` : ''}
+          </p>
+          <div className="button-row">
+            <Link className="btn btn-primary" to={`/sessions/${session.id}/report`}>
+              查看评价报告
+            </Link>
+            <Link className="btn btn-secondary" to="/">
+              回到首页
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -773,17 +779,18 @@ export function SessionPage() {
 
   return (
     <div className="session-page">
-      <div className="session-topbar">
+      <header className="session-head">
         <div className="session-heading">
           <Link to="/" className="back-link">
             ← 返回首页
           </Link>
+          <p className="view-kicker">演练工作台 / 逐题校样</p>
           <h1>{session.title}</h1>
           <p className="session-sub">
             {session.scenarioName} · 评委：{session.meta.personaRole} · 材料：{session.documentName}
           </p>
         </div>
-        <div className="session-topbar-right">
+        <div className="session-head-right">
           <div className="timer-chip">
             <span>已用时</span>
             <strong>{formatClock(elapsed)}</strong>
@@ -797,24 +804,90 @@ export function SessionPage() {
             结束并生成报告
           </button>
         </div>
-      </div>
+      </header>
 
-      {session.meta.plannerWarning && (
-        <div className="alert alert-warn">问题树生成提示：{session.meta.plannerWarning}</div>
+      {(session.meta.plannerWarning || error) && (
+        <div className="session-alerts">
+          {session.meta.plannerWarning && (
+            <div className="alert alert-warn">问题树生成提示：{session.meta.plannerWarning}</div>
+          )}
+          {error && <div className="alert alert-error">{error}</div>}
+        </div>
       )}
-      {error && <div className="alert alert-error">{error}</div>}
 
-      <div className="session-layout">
-        <div className="stage">
+      <div className="workspace">
+        <aside className="col col-left" aria-label="问题大纲与来源">
+          <div className="col-head">
+            <h2>01 / 问题大纲</h2>
+            <span className="head-count">共 {session.plan.length} 题</span>
+          </div>
+
+          <ol className="chapter-list">
+            {session.plan.map((question, index) => {
+              const answered = session.turns.some((turn) => turn.planQuestionId === question.id);
+              const current = pending?.planQuestionId === question.id;
+              const stateClass = current ? 'state-current' : answered ? 'state-done' : 'state-pending';
+              return (
+                <li key={question.id}>
+                  <div className={`chapter ${current ? 'is-active' : ''}`}>
+                    <span className="chapter-title">
+                      <span className="chapter-no">{String(index + 1).padStart(2, '0')} /</span> {question.focus || `问题 ${index + 1}`}
+                    </span>
+                    <span className={`chapter-state ${stateClass}`}>
+                      {current
+                        ? isFollowUp
+                          ? '追问中'
+                          : '当前问题'
+                        : answered
+                          ? '已回答'
+                          : '待提问'}
+                    </span>
+                    <span className="chapter-folio">{answered ? '✓' : String(index + 1).padStart(2, '0')}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="source-block">
+            <div className="source-label">唯一知识源</div>
+            <div className="source-file">{session.documentName}</div>
+            <div>场景 · {session.scenarioName}</div>
+            <div>评委 · {session.meta.personaRole}</div>
+            <div className="source-legend">
+              <span className="lg-done">✓ 已回答</span>
+              <span className="lg-current">● 当前</span>
+              <span>○ 待提问</span>
+            </div>
+          </div>
+        </aside>
+
+        <main className="col col-center">
+          <div className="col-head">
+            <h2>02 / 逐题作答</h2>
+            <span className="head-meta">{pending ? `第 ${session.turns.length + 1} 轮` : '全部完成'}</span>
+          </div>
+
           {pending ? (
             <>
-              <section className="question-card" ref={questionCardRef}>
-                <div className="question-head">
+              <section className="question-frame" ref={questionCardRef} aria-label="当前问题">
+                <span className="q-bracket q-bracket-l" aria-hidden="true"></span>
+                <span className="q-bracket q-bracket-r" aria-hidden="true"></span>
+                <div className="question-label">
+                  <span className="q-kicker">评委提问</span>
                   <span className={`q-kind ${isFollowUp ? 'is-followup' : ''}`}>
                     {isFollowUp ? '追问' : '主问题'}
                   </span>
                   {pending.focus && <span className="q-focus">{pending.focus}</span>}
                   <span className="q-progress">剩余 {remainingMain} 个主问题</span>
+                </div>
+                <p className="question-text">{pending.text}</p>
+                <div className="question-foot">
+                  <span>
+                    {pending.expectedPoints.length > 0
+                      ? `要点提示 · ${pending.expectedPoints.length} 项`
+                      : '开放作答'}
+                  </span>
                   <button
                     type="button"
                     className="btn btn-ghost btn-small tts-btn"
@@ -828,7 +901,6 @@ export function SessionPage() {
                         : '重听问题'}
                   </button>
                 </div>
-                <p className="question-text">{pending.text}</p>
                 {ttsNote && <p className="tts-note">{ttsNote}</p>}
                 {pending.expectedPoints.length > 0 && (
                   <div className="hint-box">
@@ -850,53 +922,96 @@ export function SessionPage() {
                 )}
               </section>
 
-              <section className="answer-card">
-                <div className="answer-head">
-                  <h2>你的回答</h2>
-                  {recording ? (
-                    <span className="rec-indicator">
-                      <span className="rec-dot" />
-                      正在聆听 {formatClock(recordSec)}
-                    </span>
-                  ) : finalizing || asrFinishing ? (
-                    <span className="rec-indicator">正在整理录音…</span>
-                  ) : audioBlob ? (
-                    <span className="rec-done">已录制 {lastDuration.toFixed(1)} 秒音频</span>
-                  ) : null}
-                </div>
-
-                <textarea
-                  className="answer-input"
-                  value={transcript}
-                  rows={7}
-                  placeholder="点击「开始说话」开始录音，再点一次结束；转写结果会实时出现在这里，也可以直接输入或修改文字。"
-                  onChange={(event) => setTranscript(event.target.value)}
-                  disabled={recording || busy || finalizing || asrFinishing}
-                />
-
-                <div className="answer-toolbar">
+              <section
+                className={`wave-stage ${recording ? 'is-live' : 'is-paused'}`}
+                aria-label="录音控制"
+              >
+                <svg className="wave-svg" viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">
+                  {WAVE_BARS.map((height, index) => (
+                    <rect
+                      key={index}
+                      className={`wave-bar ${index % 8 === 3 ? 'is-accent' : ''}`}
+                      x={index * 12.5 + 2}
+                      y={70 - height / 2}
+                      width="5"
+                      height={height}
+                      rx="1"
+                      style={{ animationDelay: `${(index % 7) * 0.09}s` }}
+                    />
+                  ))}
+                </svg>
+                <span className="wave-label wave-label--tl">录音台 / 本机</span>
+                <span className="wave-label wave-label--tr">
+                  {recording ? '正在录音' : finalizing || asrFinishing ? '整理录音' : '待机'}
+                </span>
+                <span className="wave-label wave-label--bl">{formatClock(recording ? recordSec : 0)}</span>
+                <span className="wave-label wave-label--br">空格键 · 开始 / 结束</span>
+                <div className="wave-core">
+                  <span className="ring ring-1" aria-hidden="true"></span>
+                  <span className="ring ring-2" aria-hidden="true"></span>
+                  <span className="ring ring-3" aria-hidden="true"></span>
                   <button
                     type="button"
-                    className={`talk-button ${recording ? 'is-recording' : ''}`}
+                    className={`record-btn ${recording ? '' : 'is-paused'}`}
                     onClick={toggleRecording}
                     aria-pressed={recording}
+                    aria-label={recording ? '结束说话' : '开始说话'}
                     disabled={busy || finalizing || asrFinishing}
                   >
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                      <rect x="9" y="3" width="6" height="11" rx="3" />
-                      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7" strokeLinecap="round" />
-                    </svg>
-                    {recording ? '结束说话' : finalizing || asrFinishing ? '处理录音…' : '开始说话'}
-                  </button>
-                  <div className="talk-meta">
-                    <span>点击「开始说话」或按空格键开始录音，再点一次结束；录音会随回答一并保存，并在本机分析语速、停顿与音量稳定性。</span>
-                    <span>
-                      {asrSupported
-                        ? '实时语音转写由浏览器提供（推荐 Chrome / Edge，靠近麦克风、减少环境噪音可提高识别准确度）'
-                        : '当前浏览器不支持实时转写，请直接输入文字回答'}
+                    <span className="rec-state">
+                      <span className="rec-dot" aria-hidden="true">●</span>{' '}
+                      {recording ? '正在聆听' : finalizing || asrFinishing ? '处理录音' : '开始说话'}
                     </span>
-                    {asrWarning && <span className="warn-text">{asrWarning}</span>}
-                  </div>
+                    <span className="rec-time">
+                      {recording ? formatClock(recordSec) : audioBlob ? `${lastDuration.toFixed(1)} 秒` : formatClock(recordSec)}
+                    </span>
+                  </button>
+                </div>
+              </section>
+
+              <section className="transcript-block" aria-label="回答转写">
+                <div className="transcript-topline">
+                  <span>你的回答 / 实时转写</span>
+                  <span>
+                    {recording
+                      ? `正在聆听 ${formatClock(recordSec)}`
+                      : finalizing || asrFinishing
+                        ? '正在整理录音…'
+                        : audioBlob
+                          ? `已录制 ${lastDuration.toFixed(1)} 秒音频`
+                          : `${transcript.trim().length} 字 · 可直接输入`}
+                  </span>
+                </div>
+                <div className="transcript-corners">
+                  <textarea
+                    className="answer-input"
+                    value={transcript}
+                    rows={7}
+                    aria-label="回答内容"
+                    placeholder="点击「开始说话」开始录音，再点一次结束；转写结果会实时出现在这里，也可以直接输入或修改文字。"
+                    onChange={(event) => setTranscript(event.target.value)}
+                    disabled={recording || busy || finalizing || asrFinishing}
+                  />
+                </div>
+              </section>
+
+              {recordError && <div className="alert alert-error">{recordError}</div>}
+
+              <div className="talk-meta">
+                <span>点击中央圆钮或按空格键开始录音，再点一次结束；录音会随回答一并保存，并在本机分析语速、停顿与音量稳定性。</span>
+                <span>
+                  {asrSupported
+                    ? '实时语音转写由浏览器提供（推荐 Chrome / Edge，靠近麦克风、减少环境噪音可提高识别准确度）'
+                    : '当前浏览器不支持实时转写，请直接输入文字回答'}
+                </span>
+                {asrWarning && <span className="warn-text">{asrWarning}</span>}
+              </div>
+
+              <div className="stage-actions">
+                <span className="local-note">
+                  本地处理 · <span>录音只保存在{STATIC_MODE ? '当前浏览器' : '本机'}</span>
+                </span>
+                <div className="action-buttons">
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -906,12 +1021,11 @@ export function SessionPage() {
                     {analyzing ? '正在分析录音…' : busy ? '评委思考中…' : '提交回答'}
                   </button>
                 </div>
-                {recordError && <div className="alert alert-error">{recordError}</div>}
-              </section>
+              </div>
             </>
           ) : (
             <section className="completion-card">
-              <p className="eyebrow">ALL QUESTIONS ANSWERED</p>
+              <p className="eyebrow">演练完成</p>
               <h2>所有问题已回答完毕</h2>
               <p>
                 你一共完成了 {session.turns.length} 轮作答。现在可以生成多维评价报告，并回看每一轮的问答与录音。
@@ -931,79 +1045,112 @@ export function SessionPage() {
               </div>
             </section>
           )}
-        </div>
+        </main>
 
-        <aside className="side-panel">
-          <section className="side-card">
-            <h3>问题进度</h3>
-            <ol className="plan-list">
-              {session.plan.map((question, index) => {
-                const answered = session.turns.some((turn) => turn.planQuestionId === question.id);
-                const current = pending?.planQuestionId === question.id;
-                return (
-                  <li
-                    key={question.id}
-                    className={`${current ? 'is-current' : ''} ${answered ? 'is-answered' : ''}`}
+        <aside className="col col-right" aria-label="现场批注与记录">
+          <div className="col-head">
+            <h2>03 / 现场批注</h2>
+            <span className="head-meta">{session.turns.length} 轮作答</span>
+          </div>
+
+          <div className="side-panel">
+            <div className="eval-grid" aria-label="现场概览">
+              <div className="eval-card">
+                <span className="eval-label">已作答</span>
+                <span className="eval-value">
+                  {session.turns.length}
+                  <small>轮</small>
+                </span>
+                <span className="eval-tag">共 {session.plan.length} 题</span>
+              </div>
+              <div className="eval-card">
+                <span className="eval-label">剩余主问题</span>
+                <span className="eval-value">
+                  {remainingMain}
+                  <small>题</small>
+                </span>
+                <span className={`eval-tag ${remainingMain > 0 ? 'is-warn' : ''}`}>
+                  {remainingMain > 0 ? '待完成' : '已答完'}
+                </span>
+              </div>
+              <div className="eval-card">
+                <span className="eval-label">已用时</span>
+                <span className="eval-value">{formatClock(elapsed)}</span>
+                <span className="eval-tag">本次演练</span>
+              </div>
+            </div>
+
+            <div className="marginalia">
+              <svg className="margin-arrow proof-margin" viewBox="0 0 78 62" fill="none" aria-hidden="true">
+                <path
+                  d="M0 47 C 20 47, 22 16, 50 19"
+                  stroke="currentColor"
+                  strokeWidth="1.15"
+                  strokeDasharray="3 3"
+                />
+                <path
+                  d="M44 13l7 6-8 4"
+                  stroke="currentColor"
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M0 53 C 17 53, 22 44, 35 43"
+                  stroke="currentColor"
+                  strokeWidth="1.15"
+                  strokeDasharray="3 3"
+                />
+              </svg>
+              <div className="follow-label">
+                {pending ? (isFollowUp ? '当前追问 / 评委' : '当前问题 / 评委') : '本轮完成'}
+              </div>
+              <p className="follow-text">
+                {pending ? pending.focus || pending.text : '所有主问题已回答，可生成校样报告。'}
+              </p>
+              <div className="note-box">
+                每个主问题最多追问 1 次；全部作答结束后由评委统一评分。文档、录音与评分只保存在
+                {STATIC_MODE ? '当前浏览器' : '本机'}。
+              </div>
+            </div>
+
+            <div className="side-section">
+              <h3 className="side-heading">
+                作答记录 <small>{session.turns.length} 轮</small>
+              </h3>
+              {session.turns.length === 0 ? (
+                <p className="side-empty">还没有作答记录，先回答当前问题吧。</p>
+              ) : (
+                <>
+                  <ol className="turn-mini-list">
+                    {session.turns.map((turn, index) => (
+                      <li key={turn.id} className="plan-item">
+                        <span className="plan-no">{String(index + 1).padStart(2, '0')}</span>
+                        <div>
+                          <div className="plan-title">
+                            <span className="mini-tag">{turn.kind === 'follow_up' ? '追问' : '主问题'}</span>{' '}
+                            <span className="turn-duration">{Math.round(turn.durationSec)}s</span>
+                          </div>
+                          <p className="plan-detail">
+                            {turn.transcript.slice(0, 60)}
+                            {turn.transcript.length > 60 ? '…' : ''}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small retry-turn-btn"
+                    onClick={() => void handleRetryLast()}
+                    disabled={busy || retrying || recording || finalizing || asrFinishing}
                   >
-                    <span className="plan-num">{answered ? '✓' : index + 1}</span>
-                    <div>
-                      <strong>{question.focus}</strong>
-                      <span>
-                        {current
-                          ? isFollowUp
-                            ? '追问中'
-                            : '当前问题'
-                          : answered
-                            ? '已回答'
-                            : '待提问'}
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-
-          <section className="side-card">
-            <h3>
-              作答记录 <small>{session.turns.length} 轮</small>
-            </h3>
-            {session.turns.length === 0 ? (
-              <p className="side-empty">还没有作答记录，先回答当前问题吧。</p>
-            ) : (
-              <>
-                <ol className="turn-mini-list">
-                  {session.turns.map((turn) => (
-                    <li key={turn.id}>
-                      <div>
-                        <span className="mini-tag">{turn.kind === 'follow_up' ? '追问' : '主问题'}</span>
-                        <span>{Math.round(turn.durationSec)}s</span>
-                      </div>
-                      <p>
-                        {turn.transcript.slice(0, 60)}
-                        {turn.transcript.length > 60 ? '…' : ''}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-small retry-turn-btn"
-                  onClick={() => void handleRetryLast()}
-                  disabled={busy || retrying || recording || finalizing || asrFinishing}
-                >
-                  {retrying ? '正在回退…' : '重答最后一轮'}
-                </button>
-              </>
-            )}
-          </section>
-
-          <section className="side-card side-note">
-            <h3>演练规则</h3>
-            <p>
-              每个主问题最多追问 1 次；全部作答结束后由评委统一评分。文档、录音与评分只保存在{STATIC_MODE ? '当前浏览器' : '本机'}。
-            </p>
-          </section>
+                    {retrying ? '正在回退…' : '重答最后一轮'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </aside>
       </div>
     </div>

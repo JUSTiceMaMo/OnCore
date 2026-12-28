@@ -19,7 +19,7 @@
 | 存储 | `node:sqlite`（`DatabaseSync`，WAL）+ 文件系统（session 镜像、音频、TTS 缓存） |
 | 文档解析 | `unpdf`（PDF）、JSZip（PPTX / DOCX XML）、Markdown/TXT 分块 |
 | 模型 | OpenAI 兼容 Chat Completions（默认 `https://api.deepseek.com`，`deepseek-flash`） |
-| 语音 | 本机版 `edge-tts` 子进程（带磁盘缓存）+ 浏览器 `speechSynthesis` 回退；静态版仅浏览器 `speechSynthesis`；Web Speech API 转写 |
+| 语音 | 本机版 `edge-tts` 子进程 / OpenAI 兼容 TTS（均带磁盘缓存）+ 浏览器 `speechSynthesis` 回退；静态版 OpenAI 兼容 TTS 浏览器直连 + 浏览器 `speechSynthesis`；支持上传/实时录制参考音频复刻自定义音色；Web Speech API 转写 |
 | 静态托管 | Vite `--mode pages`（`base: /OnCore/`）、HashRouter、IndexedDB、GitHub Actions Pages 部署 |
 
 ## 3. 目录与模块职责
@@ -189,7 +189,7 @@ data/
 
 - **SessionPage**
   - 进入 `ready` 状态自动 `POST /start` 并朗读 `pending` 问题。
-  - TTS：先请求 `/api/tts` 播放；被浏览器自动播放策略阻止时提示“点击重听问题”；其他失败回退 `speechSynthesis`。
+  - TTS：先请求 `/api/tts`（静态版直连 OpenAI 兼容 `/audio/speech`）播放；被浏览器自动播放策略阻止时提示“点击重听问题”；其他失败回退 `speechSynthesis`。
   - 录音：`MediaRecorder` 候选 MIME 依次尝试 `audio/webm;codecs=opus` → `audio/webm` → `audio/mp4` → `audio/ogg;codecs=opus`；优先请求关闭 `echoCancellation` / `noiseSuppression` / `autoGainControl`（失败则回退 `audio: true`），以保留真实停顿和相对音量；`onstop` 生成 Blob；结束后若音频编码完成中显示“正在整理录音”。
   - 提交前：若存在录音，用 `OfflineAudioContext(1,1,16000)` 解码（不支持的编码回退 `AudioContext`），混为单声道后调用共享 `analyzePcm`；解码/分析失败返回 `null`，提交按钮显示“正在分析录音…”，不阻塞回答保存。
   - 转写：Web Speech API `continuous + interimResults`；异常分类提示（未授权 / 网络 / 其他）；自动重启前先提交当前会话已识别的文本，结束后等待 `stop()` 的最后一条结果再冻结转写，避免丢失尾句；支持上下文偏置（`SpeechRecognitionPhrase`，浏览器支持时生效）；始终允许手动编辑文本。
@@ -203,7 +203,8 @@ data/
   - “最近演练”每行拆为可点击链接与独立删除按钮；删除前确认，成功后从本地列表移除，失败展示错误提示。
   - 向后兼容：缺失 `speechTargets` 时使用默认目标；缺失 `turnMetrics` 时在客户端用同一 `scanFillers` 规则回退高亮与统计；缺失 `audio` 时显示“暂无数据”而不伪造分数；旧报告无 `practicePlan`/`trends` 时显示旧数据提示或不渲染趋势。
 - **SettingsPage**
-  - 测试连接/试听前会静默保存当前表单（`save(true)`），保证测试针对已填参数；API Key 留空不覆盖已有 Key。
+  - 测试连接/试听前会静默保存当前表单（`save(true)`），保证测试针对已填参数；LLM 与 TTS 的 API Key 均留空不覆盖已有 Key，公开配置只返回脱敏预览。
+  - TTS 支持 `edge-tts`（仅本机版）、`openai-compatible` 与浏览器 `speechSynthesis`；OpenAI 兼容面板可配置 Base URL、模型、独立 Key、当前音色与复刻路径，并可上传录音（≤ 10MB）或实时录音（2–30 秒）后创建自定义音色：录音经 Web Audio 解码并编码为 16-bit 单声道 WAV，创建成功后 URI 写入 `voiceProfiles` 并设为当前音色。
 - **App**
   - 启动时调用 `/api/health`，在顶栏显示当前模型或「未配置模型」。
 
@@ -212,7 +213,7 @@ data/
 - 浏览器语音识别依赖 Chrome/Edge 与网络，服务端 ASR 仅预留接口。
 - 场景识别、出题、追问与评分依赖所配置的模型服务；未配置 API Key 时无法开始演练。
 - 单用户、无账号设计：GitHub Pages 静态版没有后端，数据只在当前浏览器，不跨设备同步；本机 Node 服务版也只监听本机，不提供公网认证与多租户能力。
-- 静态版模型请求由浏览器直接发往 Base URL，依赖目标服务允许 CORS（DeepSeek 已验证）；浏览器 TTS/Web Speech 的可用性取决于浏览器与操作系统，麦克风需要 HTTPS。
+- 静态版模型请求与 OpenAI 兼容 TTS/音色复刻请求由浏览器直接发往各自 Base URL，依赖目标服务允许 CORS（DeepSeek 已验证；TTS 失败会自动回退浏览器朗读）；浏览器 `speechSynthesis` / Web Speech 的可用性取决于浏览器与操作系统，麦克风录音需要 HTTPS；自定义音色复刻接口需与页面同源允许跨域，且本地列表移除不会删除服务商端音色。
 - 报告导出支持 Markdown、会话 JSON 与浏览器打印/PDF；PDF 依赖浏览器打印对话框，不提供服务端 PDF 渲染。
 - 单轮重答仅支持最新一轮，暂不支持任意轮次删除/恢复、暂停续练或导入已有录音；自定义问题数量 UI 可在后续迭代补充。
 - 删除演练不会清理未被引用的上传原件与 TTS 缓存。

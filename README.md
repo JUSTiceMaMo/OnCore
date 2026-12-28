@@ -46,7 +46,7 @@ npm run preview:pages  # 本地预览静态站点
 - **无需 Node 后端**：`dist/` 是纯静态资源，可放在任何静态托管上。页面使用 Hash 路由，刷新子页面不会 404。
 - **数据只在当前浏览器**：文档解析结果、会话 JSON、录音 Blob、设置与 API Key 均保存在 IndexedDB / 浏览器本地存储中，不会上传到 GitHub Pages。换浏览器、换设备或清除站点数据后不会自动同步，请用报告页导出备份。
 - **模型调用**：需要先在设置页填写 OpenAI 兼容服务的 Base URL、模型名与 API Key，浏览器会直接请求你填写的 Base URL。DeepSeek 已验证支持该跨域调用；其他 OpenAI 兼容服务需要自行允许浏览器 CORS。API Key 只保存在当前浏览器中，请不要在公共设备上保存。
-- **TTS / 语音识别**：静态版使用浏览器 `speechSynthesis` 朗读问题，使用 Web Speech API 实时转写；音色与可用性取决于浏览器和操作系统。麦克风录音需要 HTTPS（GitHub Pages 默认满足）并允许麦克风权限，始终可以改用文本输入。
+- **TTS / 语音识别**：静态版默认使用浏览器 `speechSynthesis` 朗读问题，也可在设置页切换到 OpenAI 兼容 TTS（填写 Base URL / 模型 / API Key / 音色），由浏览器直接请求目标服务（需目标服务允许 CORS，失败自动回退浏览器朗读）；支持上传或实时录制参考音频复刻自定义音色（需服务支持 `/uploads/audio/voice` 一类复刻接口，音频会转为 16-bit 单声道 WAV）。语音识别使用 Web Speech API 实时转写；麦克风录音需要 HTTPS（GitHub Pages 默认满足）并允许麦克风权限，始终可以改用文本输入。
 - **后续 APK**：同一套纯前端代码后续可用 Capacitor 封装为 Android 安装包；WebView 中的 TTS / Web Speech / 麦克风能力需要按设备与系统版本实测。
 
 ### 静态版配置
@@ -116,6 +116,9 @@ LLM_JUDGE_MODEL=deepseek-flash
   或在设置页填写可执行文件路径，点击“保存并试听”验证。
 - 若 edge-tts 不可用，服务端返回 `fallback: "browser"`，前端自动回退到浏览器 `speechSynthesis`。
 - 也可在设置页直接选择“浏览器 speechSynthesis”。
+- 也可选择“OpenAI 兼容 / 自定义音色”，配置 TTS Base URL（默认 `https://api.siliconflow.cn/v1`，自动补全 `/audio/speech`）、模型（默认 `FunAudioLLM/CosyVoice2-0.5B`）、独立 TTS API Key、音色与复刻接口路径（默认 `/uploads/audio/voice`）。本机服务版会代理请求并把结果缓存到 `data/tts/`；API Key 同样只在本机存储且不明文返回。
+- 自定义音色：在设置页上传录音（≤ 10MB）或实时录制 2–30 秒参考音频，填写音色名称与逐字原文后调用复刻接口（multipart `file` / `customName` / `text`，兼容 SiliconFlow / CosyVoice2），返回的 URI 会保存为当前音色；浏览器录制的 webm/opus 会先转成 16-bit 单声道 WAV。已创建音色保存在设置中，可切换或从本地列表移除（不会删除服务商端音色）。
+- 对应环境变量：`TTS_PROVIDER=openai-compatible`、`TTS_BASE_URL`、`TTS_API_KEY`、`TTS_MODEL`、`TTS_CLONE_PATH`、`TTS_VOICE`。静态版没有后端代理，会由浏览器直接请求同一套 OpenAI 兼容接口，需要目标服务允许 CORS。
 
 #### 3. 语音识别（ASR）
 
@@ -285,6 +288,7 @@ rubricId: my-rubric-v1
 | GET / PUT | `/api/config` | 读取公开配置 / 保存配置 |
 | POST | `/api/config/test-llm` | 测试模型连接 |
 | POST | `/api/config/test-tts` | 测试语音合成 |
+| POST | `/api/tts/clone` | 上传参考音频创建自定义音色（multipart `file`, `name`, `text`） |
 | GET | `/api/catalog` | 场景与评价体系列表 |
 | POST | `/api/documents` | 上传并解析文档（multipart `file`） |
 | POST | `/api/sessions` | 创建演练（`documentId`, `scenarioId`, `title?`） |

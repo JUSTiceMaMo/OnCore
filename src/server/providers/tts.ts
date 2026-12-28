@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import type { AppConfig } from '../../shared/types.js';
+import {
+  MAX_TTS_VOICE_SAMPLE_BYTES,
+  requestOpenAiCompatibleSpeech,
+  uploadOpenAiCompatibleVoice,
+} from '../../shared/tts.js';
+import type { AppConfig, TtsConfig } from '../../shared/types.js';
 import { ensureDataDirs, PATHS } from '../config.js';
 import { HttpError } from '../errors.js';
 import type { TtsProvider, TtsResult } from './types.js';
@@ -99,9 +104,106 @@ export class EdgeTtsProvider implements TtsProvider {
   }
 }
 
+export class OpenAiCompatibleTtsProvider implements TtsProvider {
+  readonly id = 'openai-compatible';
+  readonly voice: string;
+  private readonly baseUrl: string;
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(config: TtsConfig) {
+    this.voice = config.voice;
+    this.baseUrl = config.baseUrl;
+    this.apiKey = config.apiKey;
+    this.model = config.model;
+  }
+
+  async synthesize(text: string): Promise<TtsResult> {
+    const clean = stripForSpeech(text);
+    if (!clean) throw new HttpError(400, '用于语音合成的文本为空');
+    ensureDataDirs();
+
+    const hash = crypto
+      .createHash('sha256')
+      .update(`openai-compatible:${this.model}:${this.voice}:${clean}`)
+      .digest('hex')
+      .slice(0, 24);
+    const fileName = `${hash}.mp3`;
+    const filePath = path.join(PATHS.tts, fileName);
+
+    if (fs.existsSync(filePath) && fs.statSync(filePath).size > 100) {
+      return { fileName, filePath, mime: 'audio/mpeg', voice: this.voice, cached: true };
+    }
+
+    const blob = await requestOpenAiCompatibleSpeech({
+      baseUrl: this.baseUrl,
+      apiKey: this.apiKey,
+      model: this.model,
+      voice: this.voice,
+      text: clean,
+      responseFormat: 'mp3',
+    });
+    const bytes = Buffer.from(await blob.arrayBuffer());
+    if (bytes.length <= 100) throw new Error('TTS 服务返回的音频过小或为空');
+
+    const tmp = path.join(PATHS.tts, `${hash}.${process.pid}.part.mp3`);
+    try {
+      fs.writeFileSync(tmp, bytes);
+      fs.renameSync(tmp, filePath);
+    } catch (error) {
+      try {
+        if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+      } catch {
+        // ignore cleanup failure
+      }
+      throw error;
+    }
+
+    return { fileName, filePath, mime: 'audio/mpeg', voice: this.voice, cached: false };
+  }
+}
+
 export function createTtsProvider(config: AppConfig): TtsProvider | null {
   if (config.tts.provider === 'browser') return null;
+  if (config.tts.provider === 'openai-compatible') {
+    return new OpenAiCompatibleTtsProvider(config.tts);
+  }
   return new EdgeTtsProvider(config.tts.voice, config.tts.edgeTtsBin);
+}
+
+export interface TtsCloneResponse {
+  uri: string;
+  name: string;
+  provider: 'openai-compatible';
+}
+
+export async function cloneTtsVoice(
+  config: AppConfig,
+  input: { file: Blob; filename?: string; name: string; text: string },
+): Promise<TtsCloneResponse> {
+  if (config.tts.provider !== 'openai-compatible') {
+    throw new HttpError(400, '请先在设置中把 TTS 引擎切换为 OpenAI 兼容并保存');
+  }
+  if (!config.tts.baseUrl.trim()) throw new HttpError(400, '尚未填写 TTS Base URL');
+  if (!config.tts.apiKey.trim()) throw new HttpError(400, '尚未填写 TTS API Key');
+  const name = input.name.trim();
+  const text = input.text.trim();
+  if (!name) throw new HttpError(400, '请填写音色名称');
+  if (name.length > 40) throw new HttpError(400, '音色名称不能超过 40 个字符');
+  if (!text) throw new HttpError(400, '请填写参考音频对应的文字内容（声音复刻通常必需）');
+  if (!input.file || input.file.size <= 0) throw new HttpError(400, '缺少参考音频文件');
+  if (input.file.size > MAX_TTS_VOICE_SAMPLE_BYTES) throw new HttpError(413, '参考音频不能超过 10MB');
+
+  const result = await uploadOpenAiCompatibleVoice({
+    baseUrl: config.tts.baseUrl,
+    apiKey: config.tts.apiKey,
+    clonePath: config.tts.clonePath,
+    name,
+    text,
+    file: input.file,
+    filename: input.filename || 'voice-sample.wav',
+  });
+  return { uri: result.uri, name: result.name, provider: 'openai-compatible' };
 }
 
 export interface TtsTestResult {

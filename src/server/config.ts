@@ -4,6 +4,14 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import YAML from 'yaml';
 import { rubricSchema, scenarioSchema } from '../shared/schemas.js';
+import {
+  DEFAULT_OPENAI_TTS_VOICE,
+  DEFAULT_TTS_BASE_URL,
+  DEFAULT_TTS_CLONE_PATH,
+  DEFAULT_TTS_MODEL,
+  normalizeVoiceProfiles,
+  parseTtsProvider,
+} from '../shared/tts.js';
 import type {
   AppConfig,
   AsrConfig,
@@ -13,6 +21,7 @@ import type {
   Rubric,
   Scenario,
   TtsConfig,
+  TtsProviderKind,
 } from '../shared/types.js';
 
 export const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -60,6 +69,15 @@ function envDefaults(): AppConfig {
   const provider: ProviderKind = 'openai-compatible';
 
   const model = env.LLM_MODEL || 'deepseek-flash';
+  const ttsProvider: TtsProviderKind =
+    parseTtsProvider(env.TTS_PROVIDER, true) || 'edge-tts';
+  const ttsVoice =
+    env.TTS_VOICE ||
+    (ttsProvider === 'openai-compatible'
+      ? DEFAULT_OPENAI_TTS_VOICE
+      : ttsProvider === 'browser'
+        ? 'browser-default'
+        : 'zh-CN-YunxiNeural');
 
   return {
     llm: {
@@ -72,9 +90,14 @@ function envDefaults(): AppConfig {
       strictGrounding: env.LLM_STRICT_GROUNDING !== 'false',
     },
     tts: {
-      provider: env.TTS_PROVIDER === 'browser' ? 'browser' : 'edge-tts',
-      voice: env.TTS_VOICE || 'zh-CN-YunxiNeural',
+      provider: ttsProvider,
+      voice: ttsVoice,
       edgeTtsBin: env.EDGE_TTS_BIN || 'edge-tts',
+      baseUrl: env.TTS_BASE_URL || DEFAULT_TTS_BASE_URL,
+      apiKey: env.TTS_API_KEY || '',
+      model: env.TTS_MODEL || DEFAULT_TTS_MODEL,
+      clonePath: env.TTS_CLONE_PATH || DEFAULT_TTS_CLONE_PATH,
+      voiceProfiles: [],
     },
     asr: {
       provider: 'browser',
@@ -107,6 +130,20 @@ export function getConfig(): AppConfig {
   const stored = readStoredConfig();
   const storedLlm = stored?.llm ?? {};
   const hasStoredKey = Object.prototype.hasOwnProperty.call(storedLlm, 'apiKey');
+  const storedTts = stored?.tts ?? {};
+  const hasStoredTtsKey = Object.prototype.hasOwnProperty.call(storedTts, 'apiKey');
+
+  const mergedTts: TtsConfig = {
+    ...base.tts,
+    ...storedTts,
+    apiKey: hasStoredTtsKey ? (storedTts.apiKey ?? '') : base.tts.apiKey,
+    voiceProfiles: normalizeVoiceProfiles(storedTts.voiceProfiles ?? base.tts.voiceProfiles),
+  };
+  if (mergedTts.provider === 'openai-compatible') {
+    if (!mergedTts.voice.trim() || mergedTts.voice === 'browser-default') {
+      mergedTts.voice = DEFAULT_OPENAI_TTS_VOICE;
+    }
+  }
 
   return {
     llm: {
@@ -114,7 +151,7 @@ export function getConfig(): AppConfig {
       ...storedLlm,
       apiKey: hasStoredKey ? (storedLlm.apiKey ?? '') : base.llm.apiKey,
     },
-    tts: { ...base.tts, ...(stored?.tts ?? {}) },
+    tts: mergedTts,
     asr: { ...base.asr, ...(stored?.asr ?? {}) },
   };
 }
@@ -129,7 +166,13 @@ export function updateConfig(patch: ConfigPatch): AppConfig {
     // An undefined apiKey must not erase an existing saved key.
     if (apiKey !== undefined) next.llm.apiKey = apiKey;
   }
-  if (patch.tts) next.tts = { ...(stored.tts ?? {}), ...patch.tts };
+  if (patch.tts) {
+    const { apiKey, voiceProfiles, ...rest } = patch.tts;
+    next.tts = { ...(stored.tts ?? {}), ...rest };
+    // An undefined apiKey must not erase an existing saved TTS key.
+    if (apiKey !== undefined) next.tts.apiKey = apiKey;
+    if (voiceProfiles !== undefined) next.tts.voiceProfiles = normalizeVoiceProfiles(voiceProfiles);
+  }
   if (patch.asr) next.asr = { ...(stored.asr ?? {}), ...patch.asr };
 
   writeStoredConfig(next);
@@ -144,13 +187,18 @@ export function maskApiKey(key: string): string {
 
 export function toPublicConfig(config: AppConfig): PublicAppConfig {
   const { apiKey, ...safeLlm } = config.llm;
+  const { apiKey: ttsApiKey, ...safeTts } = config.tts;
   return {
     llm: {
       ...safeLlm,
       hasApiKey: Boolean(apiKey),
       apiKeyPreview: apiKey ? `••••${apiKey.slice(-4)}` : '',
     },
-    tts: config.tts,
+    tts: {
+      ...safeTts,
+      hasApiKey: Boolean(ttsApiKey),
+      apiKeyPreview: ttsApiKey ? `••••${ttsApiKey.slice(-4)}` : '',
+    },
     asr: config.asr,
   };
 }

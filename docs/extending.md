@@ -2,7 +2,7 @@
 
 项目把「模型、语音合成、语音识别、评价体系、场景」都做成可替换层。大多数扩展不需要改前端。
 
-> 运行形态说明：**GitHub Pages 静态版**没有 Node 后端，模型在设置页配置并由浏览器直接请求（需目标服务允许 CORS），TTS 固定使用浏览器 `speechSynthesis`，ASR 使用 Web Speech API；修改 `config/` 下 YAML 后需重新运行 `npm run build:pages`。下文中的 `.env.local`、Provider 适配器和 `src/server/` 扩展适用于本机 Node 服务版。
+> 运行形态说明：**GitHub Pages 静态版**没有 Node 后端，模型与 OpenAI 兼容 TTS 在设置页配置并由浏览器直接请求（需目标服务允许 CORS，TTS 失败会回退浏览器 `speechSynthesis`），ASR 使用 Web Speech API；修改 `config/` 下 YAML 后需重新运行 `npm run build:pages`。下文中的 `.env.local`、Provider 适配器和 `src/server/` 扩展适用于本机 Node 服务版。
 
 ## 1. 接入新的 LLM（OpenAI 兼容）
 
@@ -124,13 +124,16 @@ export interface TtsProvider {
 }
 ```
 
-当前 `EdgeTtsProvider` 通过 `spawn` 调用 edge-tts 可执行文件，把结果缓存为 `data/tts/<sha256(voice+text)>.mp3`；路由层会把它暴露为 `/api/tts/<hash>.mp3`。
+当前内置实现：
+- `EdgeTtsProvider`：通过 `spawn` 调用 edge-tts 可执行文件，把结果缓存为 `data/tts/<sha256(provider:voice:model:text)>.mp3`；路由层会把它暴露为 `/api/tts/<hash>.mp3`。
+- `OpenAiCompatibleTtsProvider`：向 `{baseUrl}/audio/speech` 发送 OpenAI 兼容 JSON 请求（`model` / `input` / `voice` / `response_format: "mp3"`），独立 TTS API Key 以 Bearer 传递；同样缓存到 `data/tts/`。共享请求与复刻上传逻辑位于 `src/shared/tts.ts`，静态版浏览器直接复用，无需改前端。
+- 自定义音色复刻：`POST /api/tts/clone`（本机）或浏览器直连（静态版）调用 `{baseUrl}/{clonePath}`，multipart 字段为 `file`、`customName`、`text`，默认兼容 SiliconFlow `POST /v1/uploads/audio/voice` 返回 `{ "uri": "speech:..." }`；返回的 URI 会保存进 `config.tts.voiceProfiles` 并可直接作为 `voice` 使用。若接入的服务字段/响应不同，只需调整 `uploadOpenAiCompatibleVoice`（共享）或扩展 Provider。
 
-接入云端 TTS 的步骤：
+接入其它云端 TTS 的步骤：
 1. 新建实现类，使用 `PATHS.tts` 保存音频并返回 `TtsResult`（`fileName` 必须匹配 `/api/tts/:file` 允许的 `^[a-f0-9]{16,64}\.mp3$`，若输出其它格式需同步调整路由）。
 2. 在 `createTtsProvider(config)` 中根据 `config.tts.provider` 返回新实例。
 3. 若失败，保持抛出错误即可：`/api/tts` 会返回 `502` 与 `fallback: "browser"`，前端自动改用 `speechSynthesis`。
-4. 在 `src/shared/types.ts` 的 `TtsConfig` / `schemas` 与设置页增加对应选项。
+4. 在 `src/shared/types.ts` 的 `TtsConfig` / `TtsProviderKind`、`src/shared/tts.ts` 的校验逻辑与设置页增加对应选项。
 
 ## 5. 扩展 ASR（服务端转写）
 

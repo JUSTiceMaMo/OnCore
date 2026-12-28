@@ -16,10 +16,34 @@ export interface LlmConfig {
   strictGrounding: boolean;
 }
 
+export type TtsProviderKind = 'edge-tts' | 'browser' | 'openai-compatible';
+
+/** A persisted custom voice returned by a voice-cloning provider. */
+export interface TtsVoiceProfile {
+  id: string;
+  name: string;
+  /** Provider voice identifier (for SiliconFlow: `speech:...`). */
+  uri: string;
+  provider: 'openai-compatible';
+  createdAt: string;
+}
+
 export interface TtsConfig {
-  provider: 'edge-tts' | 'browser';
+  provider: TtsProviderKind;
   voice: string;
   edgeTtsBin: string;
+  /** OpenAI-compatible TTS endpoint root, e.g. https://api.siliconflow.cn/v1 */
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  /** Relative or absolute voice-clone endpoint; defaults to /uploads/audio/voice. */
+  clonePath: string;
+  voiceProfiles: TtsVoiceProfile[];
+}
+
+export interface PublicTtsConfig extends Omit<TtsConfig, 'apiKey'> {
+  hasApiKey: boolean;
+  apiKeyPreview: string;
 }
 
 export interface AsrConfig {
@@ -35,7 +59,7 @@ export interface AppConfig {
 
 export interface PublicAppConfig {
   llm: Omit<LlmConfig, 'apiKey'> & { hasApiKey: boolean; apiKeyPreview: string };
-  tts: TtsConfig;
+  tts: PublicTtsConfig;
   asr: AsrConfig;
 }
 
