@@ -166,9 +166,26 @@ export function App() {
           <strong>OnCore</strong>
         </div>
         <p>
-          <b>本地优先</b> · 存储：{STATIC_MODE ? '当前浏览器（IndexedDB）' : '本机 data/ 目录'} · 流程：文档 → 问题 → 作答 → 评分 → 报告
-          <br />
-          <span className="colophon-cn">唯一知识源：上传文档 · 评估维度：内容覆盖 / 结构 / 逻辑 / 流畅度 / 临场应对</span>
+          <span className="colophon-row">
+            <b>本地优先</b>
+            <span>存储：{STATIC_MODE ? '当前浏览器（IndexedDB）' : '本机 data/ 目录'}</span>
+            <span>流程：文档 → 问题 → 作答 → 评分 → 报告</span>
+          </span>
+          <span className="colophon-cn">
+            <span className="colophon-fact">唯一知识源：上传文档</span>
+            <span className="colophon-dims">
+              <span>评估维度：</span>
+              <span>内容覆盖</span>
+              <span aria-hidden="true">/</span>
+              <span>结构</span>
+              <span aria-hidden="true">/</span>
+              <span>逻辑</span>
+              <span aria-hidden="true">/</span>
+              <span>流畅度</span>
+              <span aria-hidden="true">/</span>
+              <span>临场应对</span>
+            </span>
+          </span>
         </p>
         <div className="footer-links">
           <Link className="back-top" to="/settings">

@@ -235,7 +235,7 @@ function renderReportBody(session: SessionRecord, report: SessionReport): string
     const evaluation = turnEvalById.get(turn.id);
     const fillerSpans = metric?.fillerSpans ?? scanFillers(turn.transcript).spans;
     lines.push(
-      `### 第 ${turn.index + 1} 轮 · ${turn.kind === 'follow_up' ? '追问' : '主问题'}`,
+      `### 第 ${turn.index + 1} 轮：${turn.kind === 'follow_up' ? '追问' : '主问题'}`,
       '',
       `**问题**：${inline(turn.question)}`,
       '',
@@ -300,7 +300,7 @@ export function renderSessionMarkdown(session: SessionRecord): string {
   const report = session.report;
   if (!report) throw new Error('Session has no report');
   const lines: string[] = [
-    `# ${inline(session.title)} · 演练评价报告`,
+    `# ${inline(session.title)} / 演练评价报告`,
     '',
     `> 综合得分：**${report.overallScore.toFixed(1)} / 100**`,
     '',

@@ -22,7 +22,7 @@ import {
 import { api } from '../api';
 import { FlowDiagram } from '../components/FlowDiagram';
 import { Reveal } from '../components/Reveal';
-import { formatClock, formatDateTime, scoreTone } from '../utils';
+import { defaultSessionTitle, formatClock, formatDateTime, formatSessionTitle, scoreTone } from '../utils';
 
 type StatusTone = 'good' | 'mid' | 'low' | 'neutral';
 
@@ -97,10 +97,10 @@ function intonationStatus(
 }
 
 function scoreVerdict(score: number): string {
-  if (score >= 85) return '分段：85–100 · 各维度稳定，可用于正式汇报。';
-  if (score >= 70) return '分段：70–84 · 整体达标，优先改进最低分维度。';
-  if (score >= 60) return '分段：60–69 · 基本达标，重点完善结构与证据。';
-  return '分段：0–59 · 未达标，按优先改进项完成下一轮演练。';
+  if (score >= 85) return '分段 85–100：各维度稳定，可用于正式汇报。';
+  if (score >= 70) return '分段 70–84：整体达标，优先改进最低分维度。';
+  if (score >= 60) return '分段 60–69：基本达标，重点完善结构与证据。';
+  return '分段 0–59：未达标，按优先改进项完成下一轮演练。';
 }
 
 function ScoreNumber({ value }: { value: number }) {
@@ -147,7 +147,7 @@ function DimensionCard({
         <div className="dim-head">
           <h3 className="dim-name">{dimension.name}</h3>
           <span className="dim-en">
-            权重 {Math.round(dimension.weight * 100)}% · 折算 {Math.round(dimension.normalized)} / 100
+            权重 {Math.round(dimension.weight * 100)}%，折算 {Math.round(dimension.normalized)} / 100
           </span>
           <span className="dim-score">
             {dimension.score.toFixed(1)}
@@ -231,7 +231,7 @@ function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; target
             <>
               <li>口径：有效字数 ÷ 有效发声 {audio.activeSpeechSec} 秒（已剔除停顿）</li>
               <li>
-                录音总长 {audio.totalAudioDurationSec} 秒 · 发声占比 {audio.speechRatio}%
+                录音总长 {audio.totalAudioDurationSec} 秒，发声占比 {audio.speechRatio}%
               </li>
             </>
           ) : rate > 0 ? (
@@ -309,12 +309,12 @@ function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; target
         status={intonationState}
         value={intonation ? intonation.pitchStdSemitones.toFixed(2) : '—'}
         unit={intonation ? '半音标准差' : undefined}
-        target={`参考 ≥${targets.pitchStdMinSemitones} 半音 · 实验性指标，不计入评分`}
+        target={`参考 ≥${targets.pitchStdMinSemitones} 半音；实验性指标，不计入评分`}
       >
         {intonation ? (
           <ul className="metric-facts">
             <li>
-              P10–P90 起伏 {intonation.pitchRangeSemitones.toFixed(2)} 半音 · 平均基频 {intonation.meanPitchHz} Hz
+              P10–P90 起伏 {intonation.pitchRangeSemitones.toFixed(2)} 半音，平均基频 {intonation.meanPitchHz} Hz
             </li>
             <li>有声帧占比 {Math.round(intonation.voicedRatio * 100)}%</li>
           </ul>
@@ -441,12 +441,12 @@ function TurnMetricChips(props: {
         有效语速 {rate > 0 ? `${rate} 字/分` : '—'}
       </span>
       <span className={`metric-chip tone-${turnFillerTone(fillerRatio, targets)}`}>
-        口头禅 {fillerCount} 次 · {fillerRatio.toFixed(1)}/百字
+        口头禅 {fillerCount} 次（{fillerRatio.toFixed(1)}/百字）
       </span>
       {analysis ? (
         <>
           <span className={`metric-chip tone-${turnPauseTone(analysis, targets)}`}>
-            停顿 {analysis.pauseCount} 次 · 最长 {analysis.longestPauseSec.toFixed(2)}s
+            停顿 {analysis.pauseCount} 次，最长 {analysis.longestPauseSec.toFixed(2)}s
           </span>
           <span className={`metric-chip tone-${turnVolumeTone(analysis, targets)}`}>
             音量波动 {analysis.volumeStdDb.toFixed(1)} dB
@@ -701,7 +701,7 @@ function TrendsSection({ trends, sectionNo = '05' }: { trends: TrendPoint[]; sec
                             {formatTrendDate(point.endedAt)}
                           </span>
                           <span className="trend-title" title={point.title}>
-                            {isCurrent ? `本次 · ${point.title}` : point.title}
+                            {isCurrent ? `本次：${point.title}` : point.title}
                           </span>
                         </div>
                       </td>
@@ -897,6 +897,8 @@ export function ReportPage() {
   const audio = report.metrics.audio;
   const hasTrends = Boolean(report.trends && report.trends.length > 0);
   const notesNo = hasTrends ? '06' : '05';
+  const sessionTitle = formatSessionTitle(session.title);
+  const showSessionTitle = sessionTitle !== defaultSessionTitle(session.scenarioName, session.documentName);
 
   return (
     <div className="report-page">
@@ -907,8 +909,10 @@ export function ReportPage() {
           </Link>
           <p className="view-kicker">评估报告 / 综合评分</p>
           <h1>评价报告</h1>
-          <p className="session-sub">
-            {session.title} · {session.scenarioName} · {session.documentName}
+          {showSessionTitle && <p className="report-session-title">{sessionTitle}</p>}
+          <p className="session-sub sub-list">
+            <span>场景：{session.scenarioName}</span>
+            <span>材料：{session.documentName}</span>
           </p>
         </div>
         <div className="report-actions">
@@ -969,7 +973,7 @@ export function ReportPage() {
               综合评分 <em>综合得分与分维度评价</em>
             </span>
           </span>
-          <span className="section-bar-meta">评价体系 · {session.rubricName}</span>
+          <span className="section-bar-meta">评价体系：{session.rubricName}</span>
         </div>
 
         <div className="report-grid">
@@ -1076,7 +1080,7 @@ export function ReportPage() {
           <span className="section-bar-main">
             <span className="section-no">02 /</span>
             <span className="section-bar-title">
-              交付表现 <em>语速 · 停顿 · 音量 · 口头禅 · 语调</em>
+              交付表现 <em>语速、停顿、音量、口头禅、语调</em>
             </span>
           </span>
           <span className="section-bar-meta">客观指标</span>
@@ -1087,12 +1091,12 @@ export function ReportPage() {
           className="section-flow"
           steps={[
             { label: '作答录音', detail: '带音频分析的轮次' },
-            { label: '音频分析', detail: '发声时长 · 停顿 · 音量 · 语调' },
+            { label: '音频分析', detail: '发声时长、停顿、音量、语调' },
             { label: '语速 / 停顿 / 音量稳定性 / 口头禅 / 语调', detail: '对照参考区间' },
           ]}
         />
         <p className="fact-line section-fact-line">
-          口径：有效语速 = 有效字数 ÷ 发声时长 · 音量稳定性 = 录音内相对波动（不评价绝对音量）
+          口径：有效语速 = 有效字数 ÷ 发声时长；音量稳定性 = 录音内相对波动（不评价绝对音量）
         </p>
         <DeliveryCards metrics={report.metrics} targets={targets} />
       </Reveal>
@@ -1125,7 +1129,7 @@ export function ReportPage() {
           <span className="section-bar-main">
             <span className="section-no">04 /</span>
             <span className="section-bar-title">
-              时间轴回放 <em>逐轮问答 · 转写 · 录音 · 评审</em>
+              时间轴回放 <em>逐轮问答、转写、录音、评审</em>
             </span>
           </span>
           <span className="section-bar-meta">{session.turns.length} 轮作答</span>
@@ -1169,7 +1173,7 @@ export function ReportPage() {
                     <span className="timeline-duration">
                       作答 {turn.durationSec.toFixed(1)} 秒
                       {turn.kind === 'follow_up' && turn.planQuestionId
-                        ? ` · 对应主问题 ${session.plan.findIndex((q) => q.id === turn.planQuestionId) + 1}`
+                        ? `，对应主问题 ${session.plan.findIndex((q) => q.id === turn.planQuestionId) + 1}`
                         : ''}
                     </span>
                     {evaluation && (

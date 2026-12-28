@@ -210,7 +210,7 @@ export const staticEngine = {
 
     const now = new Date().toISOString();
     const baseName = document.filename.replace(/\.[^.]+$/, '');
-    const title = (input.title?.trim() || `${scenario.name} · ${baseName}`).slice(0, 80);
+    const title = (input.title?.trim() || `${scenario.name} / ${baseName}`).slice(0, 80);
 
     const session: SessionRecord = {
       id: newId('sess'),

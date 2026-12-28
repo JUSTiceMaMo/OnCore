@@ -30,3 +30,12 @@ export function scoreTone(score: number): 'good' | 'mid' | 'low' {
   if (score >= 65) return 'mid';
   return 'low';
 }
+
+export function formatSessionTitle(title: string): string {
+  return title.replace(/\s*·\s*/g, ' / ');
+}
+
+export function defaultSessionTitle(scenarioName: string, documentName: string): string {
+  const baseName = documentName.replace(/\.[^.]+$/, '');
+  return `${scenarioName} / ${baseName}`.slice(0, 80);
+}

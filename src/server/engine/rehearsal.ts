@@ -57,7 +57,7 @@ export async function createRehearsalSession(params: {
 
   const now = new Date().toISOString();
   const baseName = document.filename.replace(/\.[^.]+$/, '');
-  const title = (params.title?.trim() || `${scenario.name} · ${baseName}`).slice(0, 80);
+  const title = (params.title?.trim() || `${scenario.name} / ${baseName}`).slice(0, 80);
 
   const session: SessionRecord = {
     id: newId('sess'),

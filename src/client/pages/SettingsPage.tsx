@@ -656,7 +656,7 @@ export function SettingsPage() {
                 ]}
               />
               <p className="fact-line">
-                调用协议：OpenAI Chat Completions · 前置条件：填写 API 密钥
+                调用协议：OpenAI Chat Completions；前置条件：填写 API 密钥
               </p>
 
               <div className="settings-grid settings-grid--flush">
@@ -711,8 +711,8 @@ export function SettingsPage() {
                     {hasApiKey
                       ? `${STATIC_MODE ? '当前浏览器' : '本机'}已保存密钥（${apiKeyPreview || '已隐藏'}）；留空保存不覆盖已有密钥。`
                       : STATIC_MODE
-                        ? '未配置。存储：当前浏览器 · 请求：浏览器直连接口地址 · 禁止：公共设备保存 / 提交版本库。'
-                        : '未配置。来源：此处输入或 .env.local 的 DEEPSEEK_API_KEY · 禁止：发送到聊天 / 提交版本库。'}
+                        ? '未配置。存储：当前浏览器；请求：浏览器直连接口地址；禁止：公共设备保存 / 提交版本库。'
+                        : '未配置。来源：此处输入或 .env.local 的 DEEPSEEK_API_KEY；禁止：发送到聊天 / 提交版本库。'}
                   </small>
                 </label>
 
@@ -727,7 +727,7 @@ export function SettingsPage() {
                     value={temperature}
                     onChange={(event) => setTemperature(Number(event.target.value))}
                   />
-                  <small>范围 0.00–1.20 · 低值：输出更稳定 · 高值：输出更发散</small>
+                  <small>范围 0.00–1.20；低值：输出更稳定；高值：输出更发散</small>
                 </label>
               </div>
 
@@ -751,8 +751,8 @@ export function SettingsPage() {
                   <div className={`test-result ${llmResult.ok ? 'is-ok' : 'is-fail'}`}>
                     {llmResult.ok ? (
                       <span>
-                        连接正常 · {llmResult.model} · {llmResult.latencyMs}ms
-                        {llmResult.reply ? ` · 回复：${llmResult.reply}` : ''}
+                        连接正常；模型：{llmResult.model}；耗时：{llmResult.latencyMs}ms
+                        {llmResult.reply ? `；回复：${llmResult.reply}` : ''}
                       </span>
                     ) : (
                       <span>连接失败：{llmResult.error}</span>
@@ -788,8 +788,8 @@ export function SettingsPage() {
               />
               <p className="fact-line">
                 {STATIC_MODE
-                  ? '配置位置：当前浏览器 · 请求方式：浏览器直连（需 CORS）'
-                  : '配置位置：data/config.json · 引擎选项：edge-tts / OpenAI 兼容 / 浏览器'}
+                  ? '配置位置：当前浏览器；请求方式：浏览器直连（需 CORS）'
+                  : '配置位置：data/config.json；引擎选项：edge-tts / OpenAI 兼容 / 浏览器'}
               </p>
 
               <div className="segmented" role="radiogroup" aria-label="语音合成方式">
@@ -837,7 +837,7 @@ export function SettingsPage() {
                     ]}
                   />
                   <p className="fact-line">
-                    音色：系统提供 · 自动播放被拦截：点击“重听问题” · 无中文语音：配置 TTS 或阅读文本
+                    音色：系统提供；自动播放被拦截：点击“重听问题”；无中文语音：配置 TTS 或阅读文本
                   </p>
                 </div>
               )}
@@ -927,7 +927,7 @@ export function SettingsPage() {
                       <small>
                         {ttsHasApiKey
                           ? `${STATIC_MODE ? '当前浏览器' : '本机'}已保存 TTS 密钥（${ttsApiKeyPreview || '已隐藏'}）；留空保存不覆盖已有密钥。`
-                          : `密钥类型：TTS 专用（独立于 LLM 密钥）· 存储：${STATIC_MODE ? '当前浏览器' : 'data/config.json（权限 600）'} · 接口不回传明文。`}
+                          : `密钥类型：TTS 专用（独立于 LLM 密钥）；存储：${STATIC_MODE ? '当前浏览器' : 'data/config.json（权限 600）'}；接口不回传明文。`}
                       </small>
                     </label>
                     <label className="editorial-field field-wide">
@@ -959,8 +959,8 @@ export function SettingsPage() {
                       ]}
                     />
                     <p className="fact-line voice-block-note">
-                      素材要求：单人 · 清晰 · 无背景音乐 · 已获声音所有者授权
-                      {STATIC_MODE ? ' · 浏览器直连需 CORS' : ''}
+                      素材要求：单人、清晰、无背景音乐、已获声音所有者授权
+                      {STATIC_MODE ? '；浏览器直连需 CORS' : ''}
                     </p>
 
                     <div className="settings-grid settings-grid--flush">
@@ -1016,7 +1016,7 @@ export function SettingsPage() {
                         </div>
                         {voiceSample && (
                           <small className="sample-status">
-                            当前样本：{voiceSample.filename} · {formatBytes(voiceSample.blob.size)}
+                            当前样本：{voiceSample.filename}（{formatBytes(voiceSample.blob.size)}）
                           </small>
                         )}
                         {voicePreviewUrl && <audio className="voice-preview-audio" controls src={voicePreviewUrl} />}
@@ -1033,8 +1033,8 @@ export function SettingsPage() {
                         {cloningVoice ? '正在复刻音色…' : '创建并使用此音色'}
                       </button>
                       <span className="panel-hint">
-                        规格：5–30 秒 · 单人 · 无背景音乐 · 已获授权
-                        {STATIC_MODE ? ' · 浏览器直连需 CORS' : ''}
+                        规格：5–30 秒；要求：单人、无背景音乐、已获声音所有者授权
+                        {STATIC_MODE ? '；浏览器直连需 CORS' : ''}
                       </span>
                     </div>
 
@@ -1095,7 +1095,7 @@ export function SettingsPage() {
                       <span>
                         {ttsResult.provider === 'browser'
                           ? ttsResult.message || '浏览器朗读模式'
-                          : `语音合成正常 · ${ttsResult.voice} · ${ttsResult.latencyMs}ms${ttsResult.cached ? '（命中缓存）' : ''}`}
+                          : `语音合成正常；音色：${ttsResult.voice}；耗时：${ttsResult.latencyMs}ms${ttsResult.cached ? '（命中缓存）' : ''}`}
                       </span>
                     ) : (
                       <span>测试失败：{ttsResult.error}</span>
@@ -1135,7 +1135,7 @@ export function SettingsPage() {
                     <option value="zh-TW">中文（zh-TW）</option>
                     <option value="en-US">English (en-US)</option>
                   </select>
-                  <small>推荐浏览器：Chrome / Edge · 首次使用需授权麦克风。</small>
+                  <small>推荐浏览器：Chrome / Edge；首次使用需授权麦克风。</small>
                 </label>
               </div>
               {STATIC_MODE ? (
@@ -1151,7 +1151,7 @@ export function SettingsPage() {
                     ]}
                   />
                   <p className="fact-line">
-                    接入条件：HTTPS + 麦克风权限 · 后端服务：无 · 兜底：文本输入
+                    接入条件：HTTPS + 麦克风权限；后端服务：无；兜底：文本输入
                   </p>
                 </div>
               ) : (
@@ -1208,7 +1208,7 @@ export function SettingsPage() {
                           { label: '当前浏览器', detail: '无后端服务' },
                         ]}
                       />
-                      <p className="fact-line">依赖项：无 .env.local · 无 data/ 目录 · 无后端服务。</p>
+                      <p className="fact-line">依赖项：无 .env.local、无 data/ 目录、无后端服务。</p>
                     </article>
                     <article className="info-card">
                       <h3>
@@ -1233,7 +1233,7 @@ export function SettingsPage() {
                         compact
                         label="评价体系扩展流程"
                         steps={[
-                          { label: 'config/rubrics · config/scenarios', detail: 'YAML 文件' },
+                          { label: 'config/rubrics / config/scenarios', detail: 'YAML 文件' },
                           { label: '修改内容' },
                           { label: '重新构建并部署', detail: '静态站点生效' },
                         ]}
@@ -1291,7 +1291,7 @@ export function SettingsPage() {
                         compact
                         label="评价体系扩展流程"
                         steps={[
-                          { label: 'config/rubrics · config/scenarios', detail: 'YAML 文件' },
+                          { label: 'config/rubrics / config/scenarios', detail: 'YAML 文件' },
                           { label: '新增文件' },
                           { label: '刷新页面', detail: '可选新场景 / 评价体系' },
                         ]}

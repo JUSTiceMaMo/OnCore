@@ -4,7 +4,7 @@ import type { PendingQuestion, SessionRecord } from '../../shared/types';
 import { api, ApiError } from '../api';
 import { analyzeRecordedAudio } from '../audioAnalysis';
 import { FlowDiagram } from '../components/FlowDiagram';
-import { formatClock } from '../utils';
+import { formatClock, formatSessionTitle } from '../utils';
 import { STATIC_MODE } from '../staticMode';
 
 interface SpeechRecognitionAlternativeLike {
@@ -760,8 +760,8 @@ export function SessionPage() {
           <p className="eyebrow">演练已结束</p>
           <h1>该演练已结束</h1>
           <p>
-            {session.title}
-            {typeof score === 'number' ? ` · 综合得分 ${Math.round(score)}` : ''}
+            {formatSessionTitle(session.title)}
+            {typeof score === 'number' ? `，综合得分 ${Math.round(score)}` : ''}
           </p>
           <div className="button-row">
             <Link className="btn btn-primary" to={`/sessions/${session.id}/report`}>
@@ -786,9 +786,11 @@ export function SessionPage() {
             ← 返回首页
           </Link>
           <p className="view-kicker">演练工作台 / 逐题作答</p>
-          <h1>{session.title}</h1>
-          <p className="session-sub">
-            {session.scenarioName} · 评委：{session.meta.personaRole} · 材料：{session.documentName}
+          <h1>{formatSessionTitle(session.title)}</h1>
+          <p className="session-sub sub-list">
+            <span>场景：{session.scenarioName}</span>
+            <span>评委：{session.meta.personaRole}</span>
+            <span>材料：{session.documentName}</span>
           </p>
         </div>
         <div className="session-head-right">
@@ -853,8 +855,8 @@ export function SessionPage() {
           <div className="source-block">
             <div className="source-label">唯一知识源</div>
             <div className="source-file">{session.documentName}</div>
-            <div>场景 · {session.scenarioName}</div>
-            <div>评委 · {session.meta.personaRole}</div>
+            <div>场景：{session.scenarioName}</div>
+            <div>评委：{session.meta.personaRole}</div>
             <div className="source-legend">
               <span className="lg-done">✓ 已回答</span>
               <span className="lg-current">● 当前</span>
@@ -886,7 +888,7 @@ export function SessionPage() {
                 <div className="question-foot">
                   <span>
                     {pending.expectedPoints.length > 0
-                      ? `要点提示 · ${pending.expectedPoints.length} 项`
+                      ? `要点提示：${pending.expectedPoints.length} 项`
                       : '开放作答'}
                   </span>
                   <button
@@ -946,7 +948,7 @@ export function SessionPage() {
                   {recording ? '正在录音' : finalizing || asrFinishing ? '正在处理录音' : '待机'}
                 </span>
                 <span className="wave-label wave-label--bl">{formatClock(recording ? recordSec : 0)}</span>
-                <span className="wave-label wave-label--br">空格键 · 开始 / 结束</span>
+                <span className="wave-label wave-label--br">空格键：开始 / 结束</span>
                 <div className="wave-core">
                   <span className="ring ring-1" aria-hidden="true"></span>
                   <span className="ring ring-2" aria-hidden="true"></span>
@@ -980,7 +982,7 @@ export function SessionPage() {
                         ? '正在整理录音…'
                         : audioBlob
                           ? `已录制 ${lastDuration.toFixed(1)} 秒音频`
-                          : `${transcript.trim().length} 字 · 可直接输入`}
+                          : `${transcript.trim().length} 字，可直接输入`}
                   </span>
                 </div>
                 <div className="transcript-corners">
@@ -1011,7 +1013,7 @@ export function SessionPage() {
 
               <div className="stage-actions">
                 <span className="local-note">
-                  本地处理 · <span>录音只保存在{STATIC_MODE ? '当前浏览器' : '本机'}</span>
+                  本地处理：<span>录音只保存在{STATIC_MODE ? '当前浏览器' : '本机'}</span>
                 </span>
                 <div className="action-buttons">
                   <button

@@ -4,7 +4,7 @@ import type { ParsedDocument, SessionSummary } from '../../shared/types';
 import { api, ApiError } from '../api';
 import { FlowDiagram } from '../components/FlowDiagram';
 import { Reveal } from '../components/Reveal';
-import { formatBytes, formatDateTime, STATUS_LABEL } from '../utils';
+import { formatBytes, formatDateTime, formatSessionTitle, STATUS_LABEL } from '../utils';
 import { STATIC_MODE } from '../staticMode';
 
 const ACCEPT = '.pdf,.pptx,.docx,.md,.markdown,.txt';
@@ -97,7 +97,7 @@ export function HomePage() {
   const removeSession = async (item: SessionSummary) => {
     if (deletingId) return;
     const confirmed = window.confirm(
-      `确定删除演练“${item.title}”吗？${STATIC_MODE ? '当前浏览器' : '本机'}保存的转写、录音与报告将一并删除，且无法恢复。`,
+      `确定删除演练“${formatSessionTitle(item.title)}”吗？${STATIC_MODE ? '当前浏览器' : '本机'}保存的转写、录音与报告将一并删除，且无法恢复。`,
     );
     if (!confirmed) return;
     setDeletingId(item.id);
@@ -120,12 +120,13 @@ export function HomePage() {
     <div className="home-view">
       <section className="home-hero" aria-labelledby="homeTitle">
         <div className="home-hero-copy">
-          <p className="home-kicker">OnCore · 汇报演练工作台 / 本地优先</p>
+          <p className="home-kicker">OnCore / 汇报演练工作台 / 本地优先</p>
           <h1 className="home-title" id="homeTitle">
             先讲给我听<span className="title-dot">.</span>
           </h1>
           <p className="home-lede">
-            唯一知识源：上传文档 · 评估维度：内容覆盖 / 结构 / 逻辑 / 流畅度 / 临场应对
+            <span>唯一知识源：上传文档</span>
+            <span>评估维度：内容覆盖 / 结构 / 逻辑 / 流畅度 / 临场应对</span>
           </p>
           <FlowDiagram
             label="演练流程"
@@ -202,7 +203,7 @@ export function HomePage() {
           <div className="panel-bar">
             <span className="panel-no">01 /</span>
             <em id="startPanelTitle">上传材料</em>
-            <span className="panel-meta">{STATIC_MODE ? '浏览器本地解析' : '本机解析'} · {document ? '已就绪' : '待上传'}</span>
+            <span className="panel-meta">{STATIC_MODE ? '浏览器本地解析' : '本机解析'} / {document ? '已就绪' : '待上传'}</span>
           </div>
 
           {modelReady === false && (
@@ -252,7 +253,10 @@ export function HomePage() {
                     </svg>
                   </span>
                   <strong>{uploading ? '正在解析文档…' : '选择文件，或将文件拖放到此处'}</strong>
-                  <span className="dropzone-desc">格式：PDF / PPTX / DOCX / Markdown / TXT · 上限：20MB</span>
+                  <span className="dropzone-desc">
+                    <span>格式：PDF / PPTX / DOCX / Markdown / TXT</span>
+                    <span>上限：20MB</span>
+                  </span>
                   <span className="dropzone-local">
                     {STATIC_MODE ? '解析位置：浏览器本地（不上传服务器）' : '解析与存储：本机（不上传外部服务器）'}
                   </span>
@@ -264,9 +268,10 @@ export function HomePage() {
                     <div className="doc-info">
                       <strong className="doc-name" title={document.filename}>{document.filename}</strong>
                       <div className="doc-meta">
-                        {formatBytes(document.sizeBytes)} · {document.charCount.toLocaleString()} 字符 ·{' '}
-                        {document.sections.length} 个章节
-                        {document.pageCount ? ` · ${document.pageCount} 页` : ''}
+                        <span>{formatBytes(document.sizeBytes)}</span>
+                        <span>{document.charCount.toLocaleString()} 字符</span>
+                        <span>{document.sections.length} 个章节</span>
+                        {document.pageCount ? <span>{document.pageCount} 页</span> : null}
                       </div>
                     </div>
                     <button
@@ -324,7 +329,7 @@ export function HomePage() {
                   className="editorial-input"
                   value={title}
                   maxLength={60}
-                  placeholder={document ? `${document.filename.replace(/\.[^.]+$/, '')} · 演练` : '可留空'}
+                  placeholder={document ? `${document.filename.replace(/\.[^.]+$/, '')} / 演练` : '可留空'}
                   onChange={(event) => setTitle(event.target.value)}
                 />
               </label>
@@ -384,26 +389,34 @@ export function HomePage() {
                     className="history-link"
                   >
                     <div className="history-main">
-                      <strong>{item.title}</strong>
-                      <span>
-                        {item.scenarioName} · {item.documentName} · {item.turnCount} 轮作答
+                      <strong className="history-title" title={formatSessionTitle(item.title)}>
+                        {formatSessionTitle(item.title)}
+                      </strong>
+                      <span className="history-doc" title={item.documentName}>
+                        {item.documentName}
+                      </span>
+                      <span className="history-sub">
+                        <span>场景：{item.scenarioName}</span>
+                        <span>{item.turnCount} 轮作答</span>
                       </span>
                     </div>
                     <div className="history-meta">
-                      <span className={`status-chip status-${item.status}`}>{STATUS_LABEL[item.status]}</span>
-                      {typeof item.overallScore === 'number' && (
-                        <span className="history-score">{Math.round(item.overallScore)}</span>
-                      )}
+                      <span className="history-meta-top">
+                        <span className={`status-chip status-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+                        {typeof item.overallScore === 'number' && (
+                          <span className="history-score">{Math.round(item.overallScore)}</span>
+                        )}
+                      </span>
                       <span className="session-time">{formatDateTime(item.updatedAt)}</span>
-                      <span className="row-arrow" aria-hidden="true">→</span>
                     </div>
+                    <span className="row-arrow" aria-hidden="true">→</span>
                   </Link>
                   <button
                     type="button"
                     className="session-delete-btn"
                     onClick={() => void removeSession(item)}
                     disabled={Boolean(deletingId)}
-                    aria-label={`删除演练 ${item.title}`}
+                    aria-label={`删除演练 ${formatSessionTitle(item.title)}`}
                     title="删除演练及本地录音"
                   >
                     {deletingId === item.id ? '删除中…' : '删除'}
