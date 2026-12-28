@@ -21,6 +21,7 @@ import {
 } from '../../shared/speech';
 import { api } from '../api';
 import { FlowDiagram } from '../components/FlowDiagram';
+import { Reveal } from '../components/Reveal';
 import { formatClock, formatDateTime, scoreTone } from '../utils';
 
 type StatusTone = 'good' | 'mid' | 'low' | 'neutral';
@@ -100,6 +101,33 @@ function scoreVerdict(score: number): string {
   if (score >= 70) return '分段：70–84 · 整体达标，优先改进最低分维度。';
   if (score >= 60) return '分段：60–69 · 基本达标，重点完善结构与证据。';
   return '分段：0–59 · 未达标，按优先改进项完成下一轮演练。';
+}
+
+function ScoreNumber({ value }: { value: number }) {
+  const target = Math.round(value);
+  const [shown, setShown] = useState(target);
+
+  useEffect(() => {
+    const reduceMotion =
+      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      setShown(target);
+      return;
+    }
+    let frame = 0;
+    const startedAt = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / 900);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setShown(Math.round(target * eased));
+      if (progress < 1) frame = window.requestAnimationFrame(tick);
+    };
+    setShown(0);
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [target]);
+
+  return <strong className="score-num">{shown}</strong>;
 }
 
 function DimensionCard({
@@ -548,6 +576,7 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
       <polyline
         points={coords.map((coord) => `${coord.x.toFixed(1)},${coord.y.toFixed(1)}`).join(' ')}
         className="trend-line"
+        pathLength={1}
       />
       {coords.map((coord, index) => (
         <g key={coord.point.sessionId}>
@@ -576,7 +605,7 @@ function TrendsSection({ trends, sectionNo = '05' }: { trends: TrendPoint[]; sec
   const deltas = previous && current ? buildDeltas(previous, current) : [];
 
   return (
-    <section className="report-section" id="trends">
+    <Reveal as="section" className="report-section" id="trends">
       <div className="section-bar">
         <span className="section-bar-main">
           <span className="section-no">{sectionNo} /</span>
@@ -708,7 +737,7 @@ function TrendsSection({ trends, sectionNo = '05' }: { trends: TrendPoint[]; sec
           </div>
         </div>
       )}
-    </section>
+    </Reveal>
   );
 }
 
@@ -871,7 +900,7 @@ export function ReportPage() {
 
   return (
     <div className="report-page">
-      <header className="report-head">
+      <Reveal as="header" className="report-head">
         <div className="session-heading">
           <Link to="/" className="back-link">
             ← 返回首页
@@ -924,7 +953,7 @@ export function ReportPage() {
             </Link>
           </div>
         </div>
-      </header>
+      </Reveal>
 
       {error && (
         <div className="report-alert">
@@ -932,7 +961,7 @@ export function ReportPage() {
         </div>
       )}
 
-      <section className="report-section" id="summary">
+      <Reveal as="section" className="report-section" id="summary">
         <div className="section-bar">
           <span className="section-bar-main">
             <span className="section-no">01 /</span>
@@ -949,7 +978,7 @@ export function ReportPage() {
               <span className="score-kicker">综合得分 / 百分制</span>
               <span className="stamp">报告已生成</span>
               <div className="score-main">
-                <strong className="score-num">{Math.round(report.overallScore)}</strong>
+                <ScoreNumber value={report.overallScore} />
                 <span className="score-denom">/ 100</span>
               </div>
               <p className="score-note">{scoreVerdict(report.overallScore)}</p>
@@ -1040,9 +1069,9 @@ export function ReportPage() {
             </div>
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      <section className="report-section" id="delivery">
+      <Reveal as="section" className="report-section" id="delivery" delay={40}>
         <div className="section-bar">
           <span className="section-bar-main">
             <span className="section-no">02 /</span>
@@ -1066,9 +1095,9 @@ export function ReportPage() {
           口径：有效语速 = 有效字数 ÷ 发声时长 · 音量稳定性 = 录音内相对波动（不评价绝对音量）
         </p>
         <DeliveryCards metrics={report.metrics} targets={targets} />
-      </section>
+      </Reveal>
 
-      <section className="report-section" id="practice">
+      <Reveal as="section" className="report-section" id="practice" delay={80}>
         <div className="section-bar">
           <span className="section-bar-main">
             <span className="section-no">03 /</span>
@@ -1089,9 +1118,9 @@ export function ReportPage() {
           ]}
         />
         <PracticePlan plan={report.practicePlan} />
-      </section>
+      </Reveal>
 
-      <section className="report-section" id="timeline">
+      <Reveal as="section" className="report-section" id="timeline" delay={120}>
         <div className="section-bar">
           <span className="section-bar-main">
             <span className="section-no">04 /</span>
@@ -1200,12 +1229,12 @@ export function ReportPage() {
             );
           })}
         </div>
-      </section>
+      </Reveal>
 
       {hasTrends && report.trends && <TrendsSection trends={report.trends} />}
 
       {report.notes.length > 0 && (
-        <section className="report-section report-notes" id="notes">
+        <Reveal as="section" className="report-section report-notes" id="notes" delay={160}>
           <div className="section-bar">
             <span className="section-bar-main">
               <span className="section-no">{notesNo} /</span>
@@ -1217,7 +1246,7 @@ export function ReportPage() {
               <li key={index}>{note}</li>
             ))}
           </ul>
-        </section>
+        </Reveal>
       )}
     </div>
   );

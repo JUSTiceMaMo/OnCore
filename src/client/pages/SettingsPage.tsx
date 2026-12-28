@@ -12,6 +12,7 @@ import type { PublicAppConfig, TtsProviderKind, TtsVoiceProfile } from '../../sh
 import { api, type LlmTestResponse, type TtsTestResponse } from '../api';
 import { convertBlobToWav } from '../audioWav';
 import { FlowDiagram } from '../components/FlowDiagram';
+import { Reveal } from '../components/Reveal';
 import { STATIC_MODE } from '../staticMode';
 import { formatBytes } from '../utils';
 
@@ -633,7 +634,7 @@ export function SettingsPage() {
         </aside>
 
         <div className="settings-content settings-stack">
-          <section className="editorial-panel settings-card" id="settings-llm">
+          <Reveal as="section" className="editorial-panel settings-card" id="settings-llm">
             <div className="panel-bar">
               <span className="panel-no">01 /</span>
               <em>模型服务（LLM）</em>
@@ -761,9 +762,9 @@ export function SettingsPage() {
                 <span className="panel-hint">执行顺序：保存当前配置 → 发送最小测试请求</span>
               </div>
             </div>
-          </section>
+          </Reveal>
 
-          <section className="editorial-panel settings-card" id="settings-tts">
+          <Reveal as="section" className="editorial-panel settings-card" id="settings-tts" delay={70}>
             <div className="panel-bar">
               <span className="panel-no">02 /</span>
               <em>语音合成（TTS）</em>
@@ -1103,9 +1104,9 @@ export function SettingsPage() {
                 )}
               </div>
             </div>
-          </section>
+          </Reveal>
 
-          <section className="editorial-panel settings-card" id="settings-asr">
+          <Reveal as="section" className="editorial-panel settings-card" id="settings-asr" delay={140}>
             <div className="panel-bar">
               <span className="panel-no">03 /</span>
               <em>语音识别（ASR）</em>
@@ -1169,9 +1170,9 @@ export function SettingsPage() {
                 </div>
               )}
             </div>
-          </section>
+          </Reveal>
 
-          <section className="editorial-panel settings-card settings-card-about" id="settings-privacy">
+          <Reveal as="section" className="editorial-panel settings-card settings-card-about" id="settings-privacy" delay={210}>
             <div className="panel-bar">
               <span className="panel-no">04 /</span>
               <em>配置与隐私</em>
@@ -1300,7 +1301,7 @@ export function SettingsPage() {
                 )}
               </div>
             </div>
-          </section>
+          </Reveal>
         </div>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { ParsedDocument, SessionSummary } from '../../shared/types';
 import { api, ApiError } from '../api';
 import { FlowDiagram } from '../components/FlowDiagram';
+import { Reveal } from '../components/Reveal';
 import { formatBytes, formatDateTime, STATUS_LABEL } from '../utils';
 import { STATIC_MODE } from '../staticMode';
 
@@ -164,6 +165,7 @@ export function HomePage() {
             <span>本地工作台 / ONCORE</span>
             <span>文档 → 问题 → 作答 → 报告</span>
           </div>
+          <span className="visual-sweep" aria-hidden="true" />
           <svg className="visual-wave" viewBox="0 0 480 148" preserveAspectRatio="none">
             {HERO_WAVE.map((height, index) => (
               <rect
@@ -175,10 +177,15 @@ export function HomePage() {
                 rx="1.4"
                 fill={index % 9 === 4 ? '#b63d28' : '#1b1916'}
                 opacity={index % 9 === 4 ? 0.85 : 0.72}
+                style={{
+                  animationDelay: `${(index % 11) * -0.31}s`,
+                  animationDuration: `${2.3 + (index % 5) * 0.28}s`,
+                }}
               />
             ))}
           </svg>
           <div className="visual-disc">
+            <span className="visual-ring" aria-hidden="true" />
             <span className="visual-disc-dot" aria-hidden="true" />
             <strong>OnCore</strong>
             <small>先讲给我听</small>
@@ -191,7 +198,7 @@ export function HomePage() {
       </section>
 
       <div className="home-workbench">
-        <section className="editorial-panel home-start-panel" id="start" aria-labelledby="startPanelTitle">
+        <Reveal as="section" className="editorial-panel home-start-panel" id="start" aria-labelledby="startPanelTitle">
           <div className="panel-bar">
             <span className="panel-no">01 /</span>
             <em id="startPanelTitle">上传材料</em>
@@ -347,9 +354,9 @@ export function HomePage() {
               )}
             </div>
           </div>
-        </section>
+        </Reveal>
 
-        <aside className="editorial-panel home-history-panel" id="history" aria-labelledby="historyPanelTitle">
+        <Reveal as="aside" className="editorial-panel home-history-panel" id="history" aria-labelledby="historyPanelTitle" delay={90}>
           <div className="panel-bar">
             <span className="panel-no">02 /</span>
             <em id="historyPanelTitle">最近演练</em>
@@ -370,8 +377,8 @@ export function HomePage() {
             </div>
           ) : (
             <div className="history-list">
-              {sessions.map((item) => (
-                <div key={item.id} className="history-item">
+              {sessions.map((item, index) => (
+                <div key={item.id} className="history-item" style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}>
                   <Link
                     to={item.status === 'finished' ? `/sessions/${item.id}/report` : `/sessions/${item.id}`}
                     className="history-link"
@@ -405,7 +412,7 @@ export function HomePage() {
               ))}
             </div>
           )}
-        </aside>
+        </Reveal>
       </div>
     </div>
   );

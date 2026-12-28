@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 
 export interface FlowStep {
   label: string;
@@ -25,7 +25,7 @@ export function FlowDiagram({
     >
       {normalized.map((step, index) => (
         <Fragment key={`${index}-${step.label}`}>
-          <span className="flow-node" role="listitem">
+          <span className="flow-node" role="listitem" style={{ '--flow-i': index } as CSSProperties}>
             <span className="flow-node-main">
               <span className="flow-node-no" aria-hidden="true">
                 {String(index + 1).padStart(2, '0')}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import { api } from './api';
 import { HomePage } from './pages/HomePage';
@@ -9,6 +9,8 @@ import { STATIC_MODE } from './staticMode';
 
 export function App() {
   const [runtime, setRuntime] = useState<{ llmProvider: string; llmModel: string; llmConfigured: boolean } | null>(null);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const frameRef = useRef(0);
   const location = useLocation();
 
   useEffect(() => {
@@ -29,6 +31,29 @@ export function App() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    const update = () => {
+      frameRef.current = 0;
+      const root = document.documentElement;
+      const max = root.scrollHeight - window.innerHeight;
+      setScrollProgress(max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0);
+    };
+    const schedule = () => {
+      if (!frameRef.current) frameRef.current = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    observer?.observe(document.body);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      observer?.disconnect();
+      if (frameRef.current) window.cancelAnimationFrame(frameRef.current);
+    };
+  }, [location.pathname]);
 
   const live = Boolean(runtime?.llmConfigured);
   const sessionMatch = location.pathname.match(/^\/sessions\/([^/]+)(\/report)?\/?$/);
@@ -51,6 +76,9 @@ export function App() {
         跳到主要内容
       </a>
       <div className="grain" aria-hidden="true" />
+      <div className="scroll-progress" aria-hidden="true">
+        <span style={{ transform: `scaleX(${scrollProgress})` }} />
+      </div>
 
       <header className="topbar">
         <div className="topbar-inner">
@@ -103,6 +131,7 @@ export function App() {
       </header>
 
       <main className="app-main" id="main" tabIndex={-1}>
+        <div className="route-stage" key={location.pathname}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/sessions/:sessionId" element={<SessionPage />} />
@@ -124,6 +153,7 @@ export function App() {
             }
           />
         </Routes>
+        </div>
       </main>
 
       <footer className="colophon">
