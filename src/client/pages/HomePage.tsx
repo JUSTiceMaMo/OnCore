@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEv
 import { Link, useNavigate } from 'react-router-dom';
 import type { ParsedDocument, SessionSummary } from '../../shared/types';
 import { api, ApiError } from '../api';
+import { FlowDiagram } from '../components/FlowDiagram';
 import { formatBytes, formatDateTime, STATUS_LABEL } from '../utils';
 import { STATIC_MODE } from '../staticMode';
 
@@ -123,8 +124,20 @@ export function HomePage() {
             先讲给我听<span className="title-dot">.</span>
           </h1>
           <p className="home-lede">
-            你说，我来听。哪里没讲清，我会直接问。上传你的汇报或技术文档，OnCore 会像真实评委一样逐题追问，再把内容、结构、表达与临场应对整理成同一份校样报告。
+            唯一知识源：上传文档 · 评估维度：内容覆盖 / 结构 / 逻辑 / 流畅度 / 临场应对
           </p>
+          <FlowDiagram
+            label="演练流程"
+            className="home-flow"
+            steps={[
+              { label: '上传文档', detail: '唯一知识源' },
+              { label: '生成问题', detail: '评委 + 评分标准' },
+              { label: '逐题作答', detail: '录音或文字' },
+              { label: '临场追问', detail: '每主问题 ≤1 次' },
+              { label: '统一评分', detail: '分维度 + 综合得分' },
+              { label: '评价报告', detail: '时间轴回放' },
+            ]}
+          />
           <div className="home-cta">
             <button type="button" className="btn btn-primary" onClick={() => scrollToSection('start')}>
               开始演练 <span aria-hidden="true">→</span>
@@ -133,15 +146,15 @@ export function HomePage() {
               模型与语音设置
             </Link>
           </div>
-          <ul className="home-trust" aria-label="使用流程">
+          <ul className="home-trust" aria-label="运行特性">
             <li>
-              <b>01</b> 上传文档，逐题追问
+              <b>存储</b> {STATIC_MODE ? '当前浏览器 IndexedDB' : '本机 data/ 目录'}
             </li>
             <li>
-              <b>02</b> 开口作答，自动评分
+              <b>输入</b> 录音转写 / 文本
             </li>
             <li>
-              <b>03</b> 校样报告，时间轴回放
+              <b>输出</b> 评价报告 / 时间轴 / 导出
             </li>
           </ul>
         </div>
@@ -149,7 +162,7 @@ export function HomePage() {
         <div className="home-visual" aria-hidden="true">
           <div className="visual-top">
             <span>本地工作台 / ONCORE</span>
-            <span>文档 → 追问 → 声音</span>
+            <span>文档 → 问题 → 作答 → 报告</span>
           </div>
           <svg className="visual-wave" viewBox="0 0 480 148" preserveAspectRatio="none">
             {HERO_WAVE.map((height, index) => (
@@ -171,7 +184,7 @@ export function HomePage() {
             <small>先讲给我听</small>
           </div>
           <div className="visual-foot">
-            <span>上传 · 追问 · 校准</span>
+            <span>文档 → 追问 → 评分</span>
             <span>{STATIC_MODE ? '数据只保存在当前浏览器' : '数据只保存在这台设备'}</span>
           </div>
         </div>
@@ -187,11 +200,11 @@ export function HomePage() {
 
           {modelReady === false && (
             <div className="alert alert-warn">
-              还没有配置模型 API 密钥，请先前往{' '}
+              未检测到模型 API 密钥。请先前往{' '}
               <Link to="/settings" className="text-link">
                 模型设置
               </Link>{' '}
-              填写后再开始演练。
+              填写，再开始演练。
             </div>
           )}
 
@@ -231,10 +244,10 @@ export function HomePage() {
                       <path d="M4.5 15.5v2.25A2.25 2.25 0 0 0 6.75 20h10.5a2.25 2.25 0 0 0 2.25-2.25V15.5" strokeLinecap="round" />
                     </svg>
                   </span>
-                  <strong>{uploading ? '正在解析文档…' : '点击选择，或把文件拖到这里'}</strong>
-                  <span className="dropzone-desc">支持 PDF、PPTX、DOCX、Markdown、TXT · 单文件不超过 20MB</span>
+                  <strong>{uploading ? '正在解析文档…' : '选择文件，或将文件拖放到此处'}</strong>
+                  <span className="dropzone-desc">格式：PDF / PPTX / DOCX / Markdown / TXT · 上限：20MB</span>
                   <span className="dropzone-local">
-                    {STATIC_MODE ? '本地解析 · 文档只在浏览器内解析，不会上传到服务器' : '本地保存 · 文档只在本机解析与保存'}
+                    {STATIC_MODE ? '解析位置：浏览器本地（不上传服务器）' : '解析与存储：本机（不上传外部服务器）'}
                   </span>
                 </div>
               ) : (
@@ -291,10 +304,10 @@ export function HomePage() {
                   value={prompt}
                   rows={3}
                   maxLength={600}
-                  placeholder="例如：这是一次技术方案答辩，评委是架构师，重点追问选型理由、性能指标和风险。"
+                  placeholder="示例：技术方案答辩；评委：架构师；重点：选型依据、性能指标、风险。"
                   onChange={(event) => setPrompt(event.target.value)}
                 />
-                <small>说明场景、听众或评委关注点，AI 会据此调整追问方向。</small>
+                <small>用途：指定场景、听众或评委关注点，用于调整问题与追问方向。</small>
               </label>
 
               <label className="editorial-field">
@@ -317,19 +330,19 @@ export function HomePage() {
                 disabled={!document || creating || modelReady === false}
                 onClick={() => void start()}
               >
-                {creating ? 'AI 正在匹配评委…' : '开始演练 →'}
+                {creating ? '正在生成评委与问题…' : '开始演练 →'}
               </button>
               <p className="panel-note auto-note">
                 {!document
-                  ? '先给我一份文档。'
+                  ? '下一步：上传文档。'
                   : modelReady === false
-                    ? '请先在设置中配置模型 API 密钥。'
-                    : 'AI 会根据文档和补充说明自动匹配评委与评分标准。'}
+                    ? '下一步：在“模型设置”中配置 API 密钥。'
+                    : '就绪：将按文档与补充说明生成评委和评分标准。'}
               </p>
               {modelReady !== false && (
                 <p className="panel-hint">
                   <span className={`status-dot ${modelReady ? '' : 'is-warn'}`} aria-hidden="true" />{' '}
-                  {modelReady === null ? '正在读取模型配置…' : '模型已配置，可开始演练'}
+                  {modelReady === null ? '正在读取模型配置…' : '模型配置状态：已就绪'}
                 </p>
               )}
             </div>
@@ -351,9 +364,9 @@ export function HomePage() {
           ) : sessions.length === 0 ? (
             <div className="empty-history">
               <span className="empty-index">00</span>
-              <h3>还没有演练记录</h3>
-              <p>给我一份文档，开始第一次练习。</p>
-              <span className="empty-tip">文档 → 追问 → 报告</span>
+              <h3>暂无演练记录</h3>
+              <p>完成“上传 → 作答 → 报告”流程后，将在此列出记录。</p>
+              <span className="empty-tip">上传文档 → 逐题作答 → 生成报告</span>
             </div>
           ) : (
             <div className="history-list">

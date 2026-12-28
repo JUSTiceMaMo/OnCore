@@ -11,6 +11,7 @@ import {
 import type { PublicAppConfig, TtsProviderKind, TtsVoiceProfile } from '../../shared/types';
 import { api, type LlmTestResponse, type TtsTestResponse } from '../api';
 import { convertBlobToWav } from '../audioWav';
+import { FlowDiagram } from '../components/FlowDiagram';
 import { STATIC_MODE } from '../staticMode';
 import { formatBytes } from '../utils';
 
@@ -577,11 +578,25 @@ export function SettingsPage() {
         <div>
           <p className="view-kicker">设置 / 模型与语音配置</p>
           <h1>设置</h1>
-          <p className="settings-lede">
-            {STATIC_MODE
-              ? '模型、语音与转写均在当前浏览器配置。API 密钥只保存在当前浏览器，不会上传到静态站点。'
-              : '模型、语音与转写均在本机配置。API 密钥只保存在 data/config.json 或 .env.local。'}
-          </p>
+          <div className="settings-lede">
+            <FlowDiagram
+              compact
+              label="配置与请求路径"
+              steps={
+                STATIC_MODE
+                  ? [
+                      { label: '设置与密钥', detail: '仅当前浏览器' },
+                      { label: '浏览器', detail: '直接发起请求' },
+                      { label: '模型接口', detail: '不经过静态站点' },
+                    ]
+                  : [
+                      { label: '设置与密钥', detail: 'data/config.json / .env.local' },
+                      { label: '本机服务', detail: '读取配置并代理请求' },
+                      { label: '模型接口', detail: 'OpenAI 兼容协议' },
+                    ]
+              }
+            />
+          </div>
         </div>
         <div className="view-head-actions settings-save-area">
           {saveMsg && <span className="settings-result">{saveMsg}</span>}
@@ -627,11 +642,20 @@ export function SettingsPage() {
               </span>
             </div>
             <div className="settings-body">
-              <p className="settings-intro">
-                用于识别场景、生成问题树、临场追问与语义评分。DeepSeek 走 OpenAI 兼容协议。
-              </p>
-              <p className="panel-note settings-note">
-                场景识别、出题、追问与评分都由上方模型服务生成，需要填写 API 密钥后才能开始演练。
+              <FlowDiagram
+                label="模型服务处理流程"
+                className="settings-intro"
+                steps={[
+                  { label: '上传文档', detail: '唯一知识源' },
+                  { label: '场景识别', detail: '匹配评委与评分标准' },
+                  { label: '问题树', detail: '主问题清单' },
+                  { label: '临场追问', detail: '每主问题最多 1 次' },
+                  { label: '语义评分', detail: '分维度与综合得分' },
+                  { label: '评价报告', detail: '含时间轴回放' },
+                ]}
+              />
+              <p className="fact-line">
+                调用协议：OpenAI Chat Completions · 前置条件：填写 API 密钥
               </p>
 
               <div className="settings-grid settings-grid--flush">
@@ -645,10 +669,8 @@ export function SettingsPage() {
                     onChange={(event) => setBaseUrl(event.target.value)}
                   />
                   <small>
-                    会自动补全 /chat/completions；也可直接填写完整的 chat/completions 地址。
-                    {STATIC_MODE
-                      ? ' 浏览器会直接请求该地址，请确认目标服务允许跨域（DeepSeek 已验证支持浏览器调用）。'
-                      : ''}
+                    自动补全 /chat/completions；可填完整 chat/completions 地址。
+                    {STATIC_MODE ? ' 请求方式：浏览器直连，需服务端允许跨域（CORS）。' : ''}
                   </small>
                 </label>
 
@@ -686,10 +708,10 @@ export function SettingsPage() {
                   />
                   <small>
                     {hasApiKey
-                      ? `${STATIC_MODE ? '当前浏览器' : '本机'}已保存密钥（${apiKeyPreview || '已隐藏'}）。这里留空保存不会覆盖已有密钥。`
+                      ? `${STATIC_MODE ? '当前浏览器' : '本机'}已保存密钥（${apiKeyPreview || '已隐藏'}）；留空保存不覆盖已有密钥。`
                       : STATIC_MODE
-                        ? '尚未配置密钥。密钥只保存在当前浏览器，并由浏览器直接发送到上方接口地址；请不要在公共设备上保存，也不要提交到版本库。'
-                        : '尚未配置密钥。可在此填写，或写入 .env.local 的 DEEPSEEK_API_KEY。请不要把密钥发到聊天或提交到版本库。'}
+                        ? '未配置。存储：当前浏览器 · 请求：浏览器直连接口地址 · 禁止：公共设备保存 / 提交版本库。'
+                        : '未配置。来源：此处输入或 .env.local 的 DEEPSEEK_API_KEY · 禁止：发送到聊天 / 提交版本库。'}
                   </small>
                 </label>
 
@@ -704,7 +726,7 @@ export function SettingsPage() {
                     value={temperature}
                     onChange={(event) => setTemperature(Number(event.target.value))}
                   />
-                  <small>数值越低越稳定严谨，越高越发散。</small>
+                  <small>范围 0.00–1.20 · 低值：输出更稳定 · 高值：输出更发散</small>
                 </label>
               </div>
 
@@ -716,7 +738,7 @@ export function SettingsPage() {
                 />
                 <span>
                   <b>严格依据文档</b>
-                  <small>要求问题、追问与评分只围绕上传文档，减少模型脑补；文档内如含提示词注入也会被忽略。</small>
+                  <small>约束范围：问题、追问、评分仅依据上传文档；忽略文档内的提示词注入指令。</small>
                 </span>
               </label>
 
@@ -736,7 +758,7 @@ export function SettingsPage() {
                     )}
                   </div>
                 )}
-                <span className="panel-hint">测试会先保存当前配置，再发送一条最小请求。</span>
+                <span className="panel-hint">执行顺序：保存当前配置 → 发送最小测试请求</span>
               </div>
             </div>
           </section>
@@ -754,10 +776,19 @@ export function SettingsPage() {
               </span>
             </div>
             <div className="settings-body">
-              <p className="settings-intro">
+              <FlowDiagram
+                label="语音合成处理流程"
+                className="settings-intro"
+                steps={[
+                  { label: '评委问题文本', detail: '演练工作台' },
+                  { label: '合成引擎', detail: ttsProvider === 'browser' ? 'speechSynthesis' : ttsProvider === 'openai-compatible' ? 'TTS 接口' : '本机 edge-tts' },
+                  { label: '播放音频', detail: '可点击“重听问题”' },
+                ]}
+              />
+              <p className="fact-line">
                 {STATIC_MODE
-                  ? '用于朗读评委的问题。可使用浏览器 speechSynthesis，或配置 OpenAI 兼容的 TTS 模型与自定义音色（浏览器直连，需服务端支持跨域）。'
-                  : '用于朗读评委的问题。可使用本机 edge-tts、浏览器 speechSynthesis，或配置 OpenAI 兼容的 TTS 模型与自定义音色。'}
+                  ? '配置位置：当前浏览器 · 请求方式：浏览器直连（需 CORS）'
+                  : '配置位置：data/config.json · 引擎选项：edge-tts / OpenAI 兼容 / 浏览器'}
               </p>
 
               <div className="segmented" role="radiogroup" aria-label="语音合成方式">
@@ -795,7 +826,18 @@ export function SettingsPage() {
               {ttsProvider === 'browser' && (
                 <div className="provider-note">
                   <strong>浏览器朗读</strong>
-                  <p>问题会自动使用系统提供的中文语音朗读；如果浏览器不允许自动播放或没有中文语音，可点击“重听问题”再试。</p>
+                  <FlowDiagram
+                    compact
+                    label="浏览器朗读路径"
+                    steps={[
+                      { label: '问题文本' },
+                      { label: 'speechSynthesis' },
+                      { label: '系统中文语音' },
+                    ]}
+                  />
+                  <p className="fact-line">
+                    音色：系统提供 · 自动播放被拦截：点击“重听问题” · 无中文语音：配置 TTS 或阅读文本
+                  </p>
                 </div>
               )}
 
@@ -821,7 +863,7 @@ export function SettingsPage() {
                       placeholder="edge-tts"
                       onChange={(event) => setEdgeTtsBin(event.target.value)}
                     />
-                    <small>可填绝对路径；本机默认已通过 .env.local 配置。</small>
+                    <small>路径格式：命令名或绝对路径；默认读取 .env.local。</small>
                   </label>
                 </div>
               )}
@@ -839,10 +881,8 @@ export function SettingsPage() {
                         onChange={(event) => setTtsBaseUrl(event.target.value)}
                       />
                       <small>
-                        会自动补全 /audio/speech，也可直接填写完整的 audio/speech 地址。
-                        {STATIC_MODE
-                          ? ' 静态网页由浏览器直接请求该地址，目标服务需允许跨域（CORS）。'
-                          : ' 本机服务会代理请求并缓存合成音频。'}
+                        自动补全 /audio/speech；可填完整 audio/speech 地址。
+                        {STATIC_MODE ? ' 请求方式：浏览器直连（需 CORS）。' : ' 请求路径：本机服务代理并缓存合成音频。'}
                       </small>
                     </label>
                     <label className="editorial-field">
@@ -885,8 +925,8 @@ export function SettingsPage() {
                       />
                       <small>
                         {ttsHasApiKey
-                          ? `${STATIC_MODE ? '当前浏览器' : '本机'}已保存 TTS 密钥（${ttsApiKeyPreview || '已隐藏'}）。这里留空保存不会覆盖已有密钥。`
-                          : `独立于上方 LLM 密钥，只保存在${STATIC_MODE ? '当前浏览器' : ' data/config.json（文件权限 600）'}；不会通过配置接口返回明文。`}
+                          ? `${STATIC_MODE ? '当前浏览器' : '本机'}已保存 TTS 密钥（${ttsApiKeyPreview || '已隐藏'}）；留空保存不覆盖已有密钥。`
+                          : `密钥类型：TTS 专用（独立于 LLM 密钥）· 存储：${STATIC_MODE ? '当前浏览器' : 'data/config.json（权限 600）'} · 接口不回传明文。`}
                       </small>
                     </label>
                     <label className="editorial-field field-wide">
@@ -907,9 +947,19 @@ export function SettingsPage() {
                       <h3>自定义音色（声音复刻）</h3>
                       <span>参考音频 → 音色</span>
                     </div>
-                    <p className="panel-note voice-block-note">
-                      上传或实时录制 2–30 秒（建议 5–30 秒）单人清晰录音，并逐字填写录音原文；创建后会调用音色复刻接口并把返回的 URI
-                      设为当前音色。
+                    <FlowDiagram
+                      label="自定义音色创建流程"
+                      className="voice-block-note"
+                      steps={[
+                        { label: '参考音频', detail: '2–30 秒，建议 5–30 秒' },
+                        { label: '逐字原文', detail: '须与录音一致' },
+                        { label: '音色复刻接口', detail: ttsClonePath || DEFAULT_TTS_CLONE_PATH },
+                        { label: '音色 URI', detail: '自动设为当前音色' },
+                      ]}
+                    />
+                    <p className="fact-line voice-block-note">
+                      素材要求：单人 · 清晰 · 无背景音乐 · 已获声音所有者授权
+                      {STATIC_MODE ? ' · 浏览器直连需 CORS' : ''}
                     </p>
 
                     <div className="settings-grid settings-grid--flush">
@@ -923,7 +973,7 @@ export function SettingsPage() {
                           placeholder="逐字填写录音里说的话，例如：大家好，今天我想和大家分享这次汇报的核心内容。"
                           onChange={(event) => setVoiceTranscript(event.target.value)}
                         />
-                        <small>CosyVoice2 等声音复刻模型要求原文与录音逐字一致，否则会明显影响音色还原。</small>
+                        <small>要求：原文与录音逐字一致；不一致会降低音色还原度。</small>
                       </label>
                       <label className="editorial-field">
                         <span>音色名称</span>
@@ -982,8 +1032,8 @@ export function SettingsPage() {
                         {cloningVoice ? '正在复刻音色…' : '创建并使用此音色'}
                       </button>
                       <span className="panel-hint">
-                        建议 5–30 秒、单人、无背景音乐；请确保已获得声音所有者授权。
-                        {STATIC_MODE ? ' 浏览器直连需跨域支持。' : ''}
+                        规格：5–30 秒 · 单人 · 无背景音乐 · 已获授权
+                        {STATIC_MODE ? ' · 浏览器直连需 CORS' : ''}
                       </span>
                     </div>
 
@@ -1062,7 +1112,16 @@ export function SettingsPage() {
               <span className="panel-meta">浏览器</span>
             </div>
             <div className="settings-body">
-              <p className="settings-intro">首版使用浏览器 Web Speech API 实时转写，并始终保留文本输入作为兜底。</p>
+              <FlowDiagram
+                label="语音识别处理流程"
+                className="settings-intro"
+                steps={[
+                  { label: '麦克风', detail: '需授权权限' },
+                  { label: 'Web Speech API', detail: '浏览器实时识别' },
+                  { label: '实时转写', detail: '可编辑文本' },
+                  { label: '提交回答', detail: '文本输入始终可用' },
+                ]}
+              />
               <div className="settings-grid settings-grid--flush">
                 <label className="editorial-field">
                   <span>识别语言</span>
@@ -1075,24 +1134,38 @@ export function SettingsPage() {
                     <option value="zh-TW">中文（zh-TW）</option>
                     <option value="en-US">English (en-US)</option>
                   </select>
-                  <small>推荐使用 Chrome / Edge，并在首次使用时允许麦克风权限。</small>
+                  <small>推荐浏览器：Chrome / Edge · 首次使用需授权麦克风。</small>
                 </label>
               </div>
               {STATIC_MODE ? (
                 <div className="provider-note">
                   <strong>浏览器语音识别</strong>
-                  <p>
-                    静态网页没有后端服务，回答转写直接使用浏览器 Web Speech API；必须通过 HTTPS
-                    访问并允许麦克风权限，同时始终保留文本输入作为兜底。
+                  <FlowDiagram
+                    compact
+                    label="浏览器语音识别路径"
+                    steps={[
+                      { label: '麦克风' },
+                      { label: 'Web Speech API' },
+                      { label: '转写文本' },
+                    ]}
+                  />
+                  <p className="fact-line">
+                    接入条件：HTTPS + 麦克风权限 · 后端服务：无 · 兜底：文本输入
                   </p>
                 </div>
               ) : (
                 <div className="provider-note">
-                  <strong>关于扩展 ASR 适配器</strong>
-                  <p>
-                    服务端已预留 AsrProvider 接口（src/server/providers/asr.ts）。如需接入 Whisper
-                    或云端语音识别，可实现 transcribe 并在配置中切换，前端录音上传流程无需改动。
-                  </p>
+                  <strong>扩展 ASR 适配器</strong>
+                  <FlowDiagram
+                    compact
+                    label="扩展 ASR 适配器路径"
+                    steps={[
+                      { label: 'AsrProvider 接口', detail: 'src/server/providers/asr.ts' },
+                      { label: '实现 transcribe()', detail: 'Whisper / 云端识别' },
+                      { label: '配置切换', detail: '刷新后生效' },
+                    ]}
+                  />
+                  <p className="fact-line">影响范围：仅服务端识别实现；前端录音上传流程不变。</p>
                 </div>
               )}
             </div>
@@ -1112,25 +1185,58 @@ export function SettingsPage() {
                       <h3>
                         <span>01</span>浏览器本地存储
                       </h3>
-                      <p>文档解析结果、会话 JSON、录音与评分保存在当前浏览器的 IndexedDB 中；清除站点数据会一并删除，建议导出报告备份。</p>
+                      <FlowDiagram
+                        compact
+                        label="浏览器本地存储路径"
+                        steps={[
+                          { label: '文档解析结果 / 会话 / 录音 / 评分' },
+                          { label: 'IndexedDB', detail: '当前浏览器' },
+                        ]}
+                      />
+                      <p className="fact-line">清除站点数据将同时删除以上内容；建议导出报告备份。</p>
                     </article>
                     <article className="info-card">
                       <h3>
                         <span>02</span>配置存储
                       </h3>
-                      <p>页面保存的设置同样只保存在当前浏览器，不需要 .env.local、data/ 目录或后端服务。</p>
+                      <FlowDiagram
+                        compact
+                        label="配置存储路径"
+                        steps={[
+                          { label: '页面设置' },
+                          { label: '当前浏览器', detail: '无后端服务' },
+                        ]}
+                      />
+                      <p className="fact-line">依赖项：无 .env.local · 无 data/ 目录 · 无后端服务。</p>
                     </article>
                     <article className="info-card">
                       <h3>
                         <span>03</span>密钥安全
                       </h3>
-                      <p>API 密钥不会显示明文，只保存在当前浏览器，并由浏览器直接发送到你填写的接口地址；公共设备上请勿保存密钥。</p>
+                      <FlowDiagram
+                        compact
+                        label="密钥请求路径"
+                        steps={[
+                          { label: 'API 密钥', detail: '仅当前浏览器' },
+                          { label: '浏览器直连' },
+                          { label: '接口地址', detail: '界面不回显明文' },
+                        ]}
+                      />
+                      <p className="fact-line">限制：公共设备禁止保存密钥。</p>
                     </article>
                     <article className="info-card">
                       <h3>
                         <span>04</span>扩展方式
                       </h3>
-                      <p>评价体系与场景是 config/rubrics、config/scenarios 下的 YAML 文件；修改后重新构建并部署静态站点即可生效。</p>
+                      <FlowDiagram
+                        compact
+                        label="评价体系扩展流程"
+                        steps={[
+                          { label: 'config/rubrics · config/scenarios', detail: 'YAML 文件' },
+                          { label: '修改内容' },
+                          { label: '重新构建并部署', detail: '静态站点生效' },
+                        ]}
+                      />
                     </article>
                   </>
                 ) : (
@@ -1139,25 +1245,56 @@ export function SettingsPage() {
                       <h3>
                         <span>01</span>本地存储
                       </h3>
-                      <p>文档、会话 JSON、录音与评分保存在项目目录下的 data/；该目录已被 .gitignore 忽略。</p>
+                      <FlowDiagram
+                        compact
+                        label="本地存储路径"
+                        steps={[
+                          { label: '文档 / 会话 JSON / 录音 / 评分' },
+                          { label: 'data/', detail: '项目目录内' },
+                        ]}
+                      />
+                      <p className="fact-line">版本管理：.gitignore 已忽略 data/。</p>
                     </article>
                     <article className="info-card">
                       <h3>
                         <span>02</span>配置优先级
                       </h3>
-                      <p>.env.local / .env 提供默认值，页面保存的设置写入 data/config.json 并覆盖环境变量。</p>
+                      <FlowDiagram
+                        compact
+                        label="配置读取优先级"
+                        steps={[
+                          { label: '.env.local / .env', detail: '默认值' },
+                          { label: 'data/config.json', detail: '页面保存，覆盖默认值' },
+                        ]}
+                      />
                     </article>
                     <article className="info-card">
                       <h3>
                         <span>03</span>密钥安全
                       </h3>
-                      <p>API 密钥不会通过 GET /api/config 返回明文；保存时文件权限为 600。</p>
+                      <FlowDiagram
+                        compact
+                        label="密钥接口与存储"
+                        steps={[
+                          { label: 'GET /api/config', detail: '仅返回掩码预览' },
+                          { label: 'data/config.json', detail: '文件权限 600' },
+                        ]}
+                      />
+                      <p className="fact-line">约束：接口不返回明文。</p>
                     </article>
                     <article className="info-card">
                       <h3>
                         <span>04</span>扩展方式
                       </h3>
-                      <p>评价体系与场景是 config/rubrics、config/scenarios 下的 YAML 文件，新增文件后刷新即可选用。</p>
+                      <FlowDiagram
+                        compact
+                        label="评价体系扩展流程"
+                        steps={[
+                          { label: 'config/rubrics · config/scenarios', detail: 'YAML 文件' },
+                          { label: '新增文件' },
+                          { label: '刷新页面', detail: '可选新场景 / 评价体系' },
+                        ]}
+                      />
                     </article>
                   </>
                 )}

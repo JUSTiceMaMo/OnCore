@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PendingQuestion, SessionRecord } from '../../shared/types';
 import { api, ApiError } from '../api';
 import { analyzeRecordedAudio } from '../audioAnalysis';
+import { FlowDiagram } from '../components/FlowDiagram';
 import { formatClock } from '../utils';
 import { STATIC_MODE } from '../staticMode';
 
@@ -729,7 +730,7 @@ export function SessionPage() {
     return (
       <div className="centered-state">
         <div className="spinner" aria-hidden="true" />
-        <p>正在准备演练现场…</p>
+        <p>正在加载演练…</p>
       </div>
     );
   }
@@ -739,7 +740,7 @@ export function SessionPage() {
       <div className="empty-state editorial-panel">
         <div className="empty-state-body">
           <p className="eyebrow">无法打开</p>
-          <h1>无法打开这次演练</h1>
+          <h1>无法加载该演练</h1>
           <p>{error}</p>
           <Link className="btn btn-primary" to="/">
             回到首页
@@ -757,7 +758,7 @@ export function SessionPage() {
       <div className="empty-state editorial-panel">
         <div className="empty-state-body">
           <p className="eyebrow">演练已结束</p>
-          <h1>这次演练已经结束</h1>
+          <h1>该演练已结束</h1>
           <p>
             {session.title}
             {typeof score === 'number' ? ` · 综合得分 ${Math.round(score)}` : ''}
@@ -784,7 +785,7 @@ export function SessionPage() {
           <Link to="/" className="back-link">
             ← 返回首页
           </Link>
-          <p className="view-kicker">演练工作台 / 逐题校样</p>
+          <p className="view-kicker">演练工作台 / 逐题作答</p>
           <h1>{session.title}</h1>
           <p className="session-sub">
             {session.scenarioName} · 评委：{session.meta.personaRole} · 材料：{session.documentName}
@@ -940,9 +941,9 @@ export function SessionPage() {
                     />
                   ))}
                 </svg>
-                <span className="wave-label wave-label--tl">录音台 / 本机</span>
+                <span className="wave-label wave-label--tl">录音控制 / 本机</span>
                 <span className="wave-label wave-label--tr">
-                  {recording ? '正在录音' : finalizing || asrFinishing ? '整理录音' : '待机'}
+                  {recording ? '正在录音' : finalizing || asrFinishing ? '正在处理录音' : '待机'}
                 </span>
                 <span className="wave-label wave-label--bl">{formatClock(recording ? recordSec : 0)}</span>
                 <span className="wave-label wave-label--br">空格键 · 开始 / 结束</span>
@@ -960,7 +961,7 @@ export function SessionPage() {
                   >
                     <span className="rec-state">
                       <span className="rec-dot" aria-hidden="true">●</span>{' '}
-                      {recording ? '正在聆听' : finalizing || asrFinishing ? '处理录音' : '开始说话'}
+                      {recording ? '正在录音' : finalizing || asrFinishing ? '正在处理录音' : '开始说话'}
                     </span>
                     <span className="rec-time">
                       {recording ? formatClock(recordSec) : audioBlob ? `${lastDuration.toFixed(1)} 秒` : formatClock(recordSec)}
@@ -988,7 +989,7 @@ export function SessionPage() {
                     value={transcript}
                     rows={7}
                     aria-label="回答内容"
-                    placeholder="点击「开始说话」开始录音，再点一次结束；转写结果会实时出现在这里，也可以直接输入或修改文字。"
+                    placeholder="点击「开始说话」录音，再次点击结束；转写实时显示，可直接编辑文字。"
                     onChange={(event) => setTranscript(event.target.value)}
                     disabled={recording || busy || finalizing || asrFinishing}
                   />
@@ -998,11 +999,12 @@ export function SessionPage() {
               {recordError && <div className="alert alert-error">{recordError}</div>}
 
               <div className="talk-meta">
-                <span>点击中央圆钮或按空格键开始录音，再点一次结束；录音会随回答一并保存，并在本机分析语速、停顿与音量稳定性。</span>
+                <span>操作：点击圆钮或按空格键开始 / 结束录音</span>
+                <span>保存：录音随回答保存 → 本机分析语速 / 停顿 / 音量稳定性</span>
                 <span>
                   {asrSupported
-                    ? '实时语音转写由浏览器提供（推荐 Chrome / Edge，靠近麦克风、减少环境噪音可提高识别准确度）'
-                    : '当前浏览器不支持实时转写，请直接输入文字回答'}
+                    ? '转写：Web Speech API（推荐 Chrome / Edge；靠近麦克风、降低环境噪音）'
+                    : '转写：当前浏览器不支持，改用文本输入'}
                 </span>
                 {asrWarning && <span className="warn-text">{asrWarning}</span>}
               </div>
@@ -1018,7 +1020,7 @@ export function SessionPage() {
                     onClick={() => void handleSubmit()}
                     disabled={busy || recording || finalizing || asrFinishing || !transcript.trim()}
                   >
-                    {analyzing ? '正在分析录音…' : busy ? '评委思考中…' : '提交回答'}
+                    {analyzing ? '正在分析录音…' : busy ? '正在分析回答…' : '提交回答'}
                   </button>
                 </div>
               </div>
@@ -1027,9 +1029,16 @@ export function SessionPage() {
             <section className="completion-card">
               <p className="eyebrow">演练完成</p>
               <h2>所有问题已回答完毕</h2>
-              <p>
-                你一共完成了 {session.turns.length} 轮作答。现在可以生成多维评价报告，并回看每一轮的问答与录音。
-              </p>
+              <p className="completion-meta">已完成 {session.turns.length} 轮作答。</p>
+              <FlowDiagram
+                compact
+                label="完成后流程"
+                steps={[
+                  { label: '全部作答完成' },
+                  { label: '生成多维评价报告', detail: '内容 / 结构 / 逻辑 / 表达 / 临场应对' },
+                  { label: '回看时间轴', detail: '逐轮问答与录音' },
+                ]}
+              />
               <div className="button-row">
                 <button
                   type="button"
@@ -1040,16 +1049,16 @@ export function SessionPage() {
                   {busy ? '正在生成报告…' : '生成评价报告 →'}
                 </button>
                 <Link className="btn btn-secondary" to="/">
-                  稍后再看
+                  返回首页
                 </Link>
               </div>
             </section>
           )}
         </main>
 
-        <aside className="col col-right" aria-label="现场批注与记录">
+        <aside className="col col-right" aria-label="演练状态与作答记录">
           <div className="col-head">
-            <h2>03 / 现场批注</h2>
+            <h2>03 / 演练记录</h2>
             <span className="head-meta">{session.turns.length} 轮作答</span>
           </div>
 
@@ -1106,11 +1115,21 @@ export function SessionPage() {
                 {pending ? (isFollowUp ? '当前追问 / 评委' : '当前问题 / 评委') : '本轮完成'}
               </div>
               <p className="follow-text">
-                {pending ? pending.focus || pending.text : '所有主问题已回答，可生成校样报告。'}
+                {pending ? pending.focus || pending.text : '所有主问题已回答，可生成评价报告。'}
               </p>
               <div className="note-box">
-                每个主问题最多追问 1 次；全部作答结束后由评委统一评分。文档、录音与评分只保存在
-                {STATIC_MODE ? '当前浏览器' : '本机'}。
+                <div className="note-flow">
+                  <span>主问题</span>
+                  <i aria-hidden="true">→</i>
+                  <span>追问 ≤1 次</span>
+                  <i aria-hidden="true">→</i>
+                  <span>统一评分</span>
+                  <i aria-hidden="true">→</i>
+                  <span>评价报告</span>
+                </div>
+                <p className="fact-line">
+                  存储：文档 / 录音 / 评分 → {STATIC_MODE ? '当前浏览器' : '本机'}
+                </p>
               </div>
             </div>
 
@@ -1119,7 +1138,7 @@ export function SessionPage() {
                 作答记录 <small>{session.turns.length} 轮</small>
               </h3>
               {session.turns.length === 0 ? (
-                <p className="side-empty">还没有作答记录，先回答当前问题吧。</p>
+                <p className="side-empty">暂无作答记录。提交当前问题后，将在此按轮次列出。</p>
               ) : (
                 <>
                   <ol className="turn-mini-list">

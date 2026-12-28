@@ -20,6 +20,7 @@ import {
   scanFillers,
 } from '../../shared/speech';
 import { api } from '../api';
+import { FlowDiagram } from '../components/FlowDiagram';
 import { formatClock, formatDateTime, scoreTone } from '../utils';
 
 type StatusTone = 'good' | 'mid' | 'low' | 'neutral';
@@ -95,10 +96,10 @@ function intonationStatus(
 }
 
 function scoreVerdict(score: number): string {
-  if (score >= 85) return '表达成熟，可以直接走上正式汇报台。';
-  if (score >= 70) return '整体扎实，补强最弱维度后会更稳。';
-  if (score >= 60) return '基本成型，重点打磨结构与证据。';
-  return '还有明显提升空间，建议按改进项再练一轮。';
+  if (score >= 85) return '分段：85–100 · 各维度稳定，可用于正式汇报。';
+  if (score >= 70) return '分段：70–84 · 整体达标，优先改进最低分维度。';
+  if (score >= 60) return '分段：60–69 · 基本达标，重点完善结构与证据。';
+  return '分段：0–59 · 未达标，按优先改进项完成下一轮演练。';
 }
 
 function DimensionCard({
@@ -197,13 +198,20 @@ function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; target
         unit={rate > 0 ? '字/分钟' : undefined}
         target={`参考 ${targets.speechRateMin}–${targets.speechRateMax} 字/分钟`}
       >
-        <p>
-          {audio
-            ? `按有效发声 ${audio.activeSpeechSec} 秒计算，已剔除停顿；本次录音总长 ${audio.totalAudioDurationSec} 秒，发声占比 ${audio.speechRatio}%。`
-            : rate > 0
-              ? '本次没有音频分析数据，语速按总作答时长估算，仅供参考。'
-              : '本次没有可分析的录音，暂时无法计算有效语速。'}
-        </p>
+        <ul className="metric-facts">
+          {audio ? (
+            <>
+              <li>口径：有效字数 ÷ 有效发声 {audio.activeSpeechSec} 秒（已剔除停顿）</li>
+              <li>
+                录音总长 {audio.totalAudioDurationSec} 秒 · 发声占比 {audio.speechRatio}%
+              </li>
+            </>
+          ) : rate > 0 ? (
+            <li>口径：按总作答时长估算（无音频分析数据，仅供参考）</li>
+          ) : (
+            <li>状态：无可用录音，无法计算有效语速</li>
+          )}
+        </ul>
       </DeliveryCard>
 
       <DeliveryCard
@@ -214,11 +222,14 @@ function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; target
         target={`参考 最长 ≤${targets.pauseMaxSec} 秒、占比 ≤${targets.pauseRatioMaxPct}%`}
       >
         {audio ? (
-          <p>
-            最长 {audio.longestPauseSec.toFixed(2)} 秒 · 停顿占比 {audio.pauseRatio}%（仅统计 ≥0.5 秒的内部停顿）
-          </p>
+          <ul className="metric-facts">
+            <li>最长停顿 {audio.longestPauseSec.toFixed(2)} 秒</li>
+            <li>停顿占比 {audio.pauseRatio}%（仅统计 ≥0.5 秒的内部停顿）</li>
+          </ul>
         ) : (
-          <p>缺少音频分析数据（纯文字作答或旧录音未分析），无法评估停顿。</p>
+          <ul className="metric-facts">
+            <li>状态：无音频分析数据（文字作答或旧录音未分析）</li>
+          </ul>
         )}
       </DeliveryCard>
 
@@ -230,11 +241,14 @@ function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; target
         target={`参考 ≤${targets.volumeStdMaxDb} dB 标准差 / ≤${targets.volumeRangeMaxDb} dB 跨度`}
       >
         {audio ? (
-          <p>
-            P10–P90 跨度 {audio.volumeRangeDb.toFixed(1)} dB。相对指标：只反映本次录音内的音量变化，不评价绝对音量大小。
-          </p>
+          <ul className="metric-facts">
+            <li>P10–P90 跨度 {audio.volumeRangeDb.toFixed(1)} dB</li>
+            <li>口径：本次录音内相对波动；不评价绝对音量</li>
+          </ul>
         ) : (
-          <p>缺少音频分析数据；音量稳定性只在有录音时评估，且仅表示相对变化。</p>
+          <ul className="metric-facts">
+            <li>状态：无录音数据；指标仅表示录音内相对变化</li>
+          </ul>
         )}
       </DeliveryCard>
 
@@ -245,9 +259,10 @@ function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; target
         unit="次"
         target={`参考 ≤${targets.fillerRatioMaxPer100} 次/百字（按有效字数计）`}
       >
-        <p>
-          约 {metrics.fillerRatio.toFixed(1)} 次/百字；转写文本中已按轮次高亮，可在下方时间轴逐条回听。
-        </p>
+        <ul className="metric-facts">
+          <li>密度：约 {metrics.fillerRatio.toFixed(1)} 次/百字</li>
+          <li>定位：时间轴按轮次高亮，可逐条回听</li>
+        </ul>
         {topFillers.length > 0 ? (
           <div className="filler-breakdown">
             {topFillers.map(([word, count]) => (
@@ -269,16 +284,20 @@ function DeliveryCards({ metrics, targets }: { metrics: ObjectiveMetrics; target
         target={`参考 ≥${targets.pitchStdMinSemitones} 半音 · 实验性指标，不计入评分`}
       >
         {intonation ? (
-          <p>
-            P10–P90 起伏 {intonation.pitchRangeSemitones.toFixed(2)} 半音 · 平均基频 {intonation.meanPitchHz} Hz · 有声帧占比{' '}
-            {Math.round(intonation.voicedRatio * 100)}%
-          </p>
+          <ul className="metric-facts">
+            <li>
+              P10–P90 起伏 {intonation.pitchRangeSemitones.toFixed(2)} 半音 · 平均基频 {intonation.meanPitchHz} Hz
+            </li>
+            <li>有声帧占比 {Math.round(intonation.voicedRatio * 100)}%</li>
+          </ul>
         ) : (
-          <p>
-            {audio
-              ? '未检测到足够的稳定有声片段，暂时无法估计语调。'
-              : '缺少音频分析数据；语调分析为可选的实验性能力。'}
-          </p>
+          <ul className="metric-facts">
+            <li>
+              {audio
+                ? '状态：稳定有声片段不足，无法估计语调'
+                : '状态：无音频分析数据（实验性指标，不计入评分）'}
+            </li>
+          </ul>
         )}
       </DeliveryCard>
     </div>
@@ -430,7 +449,7 @@ function PracticePlan({ plan }: { plan?: PracticeSuggestion[] }) {
     return (
       <div className="empty-inline">
         <strong>暂无可生成的练习建议</strong>
-        <span>旧报告未包含这一部分；可先参考上方的“优先改进”条目继续练习。</span>
+        <span>旧报告未包含练习建议；可参考上方“优先改进项”完成下一轮演练。</span>
       </div>
     );
   }
@@ -569,10 +588,17 @@ function TrendsSection({ trends, sectionNo = '05' }: { trends: TrendPoint[]; sec
       </div>
       {points.length <= 1 ? (
         <div className="trend-panel trend-empty">
-          <strong>这是该文档 + 场景的首个统计点</strong>
-          <p>
-            本次综合得分 {Math.round(current.overallScore)} 分。用同一份材料和场景再练一轮后，这里会显示得分与语速、停顿、音量、口头禅等指标的变化趋势。
-          </p>
+          <strong>当前为该文档 + 场景的首个统计点</strong>
+          <FlowDiagram
+            compact
+            label="趋势生成条件"
+            className="section-flow"
+            steps={[
+              { label: '当前得分', detail: `${Math.round(current.overallScore)} 分` },
+              { label: '同文档 + 同场景再练一次' },
+              { label: '显示趋势', detail: '得分 / 语速 / 停顿 / 音量 / 口头禅' },
+            ]}
+          />
         </div>
       ) : (
         <div className="trend-panel">
@@ -780,7 +806,7 @@ export function ReportPage() {
     return (
       <div className="centered-state">
         <div className="spinner" aria-hidden="true" />
-        <p>正在整理评价报告…</p>
+        <p>正在生成评价报告…</p>
       </div>
     );
   }
@@ -815,11 +841,11 @@ export function ReportPage() {
       <div className="empty-state editorial-panel">
         <div className="empty-state-body">
           <p className="eyebrow">尚未生成报告</p>
-          <h1>这次演练还没有生成报告</h1>
+          <h1>该演练尚未生成评价报告</h1>
           <p>
             {session.turns.length > 0
-              ? `已经完成 ${session.turns.length} 轮作答，可以现在生成报告。`
-              : '还没有作答记录，先回去完成至少一轮回答。'}
+              ? `当前已完成 ${session.turns.length} 轮作答，可生成评价报告。`
+              : '当前作答记录为 0 轮；至少完成 1 轮回答后可生成报告。'}
           </p>
           {error && <div className="alert alert-error">{error}</div>}
           <div className="button-row">
@@ -850,7 +876,7 @@ export function ReportPage() {
           <Link to="/" className="back-link">
             ← 返回首页
           </Link>
-          <p className="view-kicker">评估报告 / 校样终审</p>
+          <p className="view-kicker">评估报告 / 综合评分</p>
           <h1>评价报告</h1>
           <p className="session-sub">
             {session.title} · {session.scenarioName} · {session.documentName}
@@ -911,7 +937,7 @@ export function ReportPage() {
           <span className="section-bar-main">
             <span className="section-no">01 /</span>
             <span className="section-bar-title">
-              终审校样 <em>综合得分与分维度评价</em>
+              综合评分 <em>综合得分与分维度评价</em>
             </span>
           </span>
           <span className="section-bar-meta">评价体系 · {session.rubricName}</span>
@@ -920,8 +946,8 @@ export function ReportPage() {
         <div className="report-grid">
           <aside className="report-side">
             <div className="score-sheet">
-              <span className="score-kicker">综合得分 / 校样</span>
-              <span className="stamp">校样已生成</span>
+              <span className="score-kicker">综合得分 / 百分制</span>
+              <span className="stamp">报告已生成</span>
               <div className="score-main">
                 <strong className="score-num">{Math.round(report.overallScore)}</strong>
                 <span className="score-denom">/ 100</span>
@@ -947,7 +973,7 @@ export function ReportPage() {
 
             <div className="list-block">
               <h4>
-                <span>01</span> 做得好的地方
+                <span>01</span> 优势项
               </h4>
               <ul>
                 {report.strengths.map((item, index) => (
@@ -958,7 +984,7 @@ export function ReportPage() {
 
             <div className="list-block">
               <h4>
-                <span>02</span> 优先改进
+                <span>02</span> 优先改进项
               </h4>
               <ul>
                 {report.improvements.map((item, index) => (
@@ -1001,7 +1027,7 @@ export function ReportPage() {
             <div className="dim-table">
               <div className="dim-table-head">
                 <h3>分维度评价</h3>
-                <span>每个维度按 1–5 分量表评分，并折算为百分制加权到综合得分。</span>
+                <span>算分路径：1–5 分量表 → 百分制折算 → 权重加权 → 综合得分</span>
               </div>
               {report.dimensions.map((dimension, index) => (
                 <DimensionCard
@@ -1026,8 +1052,18 @@ export function ReportPage() {
           </span>
           <span className="section-bar-meta">客观指标</span>
         </div>
-        <p className="section-intro">
-          有效语速按发声时长计算；音量稳定性仅表示本次录音内的相对波动，不评价绝对音量。
+        <FlowDiagram
+          compact
+          label="交付指标计算路径"
+          className="section-flow"
+          steps={[
+            { label: '作答录音', detail: '带音频分析的轮次' },
+            { label: '音频分析', detail: '发声时长 · 停顿 · 音量 · 语调' },
+            { label: '语速 / 停顿 / 音量稳定性 / 口头禅 / 语调', detail: '对照参考区间' },
+          ]}
+        />
+        <p className="fact-line section-fact-line">
+          口径：有效语速 = 有效字数 ÷ 发声时长 · 音量稳定性 = 录音内相对波动（不评价绝对音量）
         </p>
         <DeliveryCards metrics={report.metrics} targets={targets} />
       </section>
@@ -1040,11 +1076,18 @@ export function ReportPage() {
               下一轮练习建议 <em>按优先级排列</em>
             </span>
           </span>
-          <span className="section-bar-meta">可直接用作下一轮演练目标</span>
+          <span className="section-bar-meta">优先级：高 → 低</span>
         </div>
-        <p className="section-intro">
-          按本次最需要改善的交付信号生成，按优先级从高到低排列，可直接用作下一轮演练目标。
-        </p>
+        <FlowDiagram
+          compact
+          label="练习建议生成路径"
+          className="section-flow"
+          steps={[
+            { label: '最需改善的交付信号' },
+            { label: '优先级排序', detail: '高 → 低' },
+            { label: '下一轮演练目标' },
+          ]}
+        />
         <PracticePlan plan={report.practicePlan} />
       </section>
 
@@ -1058,9 +1101,16 @@ export function ReportPage() {
           </span>
           <span className="section-bar-meta">{session.turns.length} 轮作答</span>
         </div>
-        <p className="section-intro">
-          按作答顺序回看每一轮的问题、回答转写与录音，并对照评审意见复盘；口头禅已在转写中按类别高亮。
-        </p>
+        <FlowDiagram
+          compact
+          label="时间轴回放内容"
+          className="section-flow"
+          steps={[
+            { label: '作答轮次', detail: '按回答顺序' },
+            { label: '问题 / 转写 / 录音 / 评审', detail: '逐轮对照' },
+            { label: '复盘', detail: '口头禅在转写中按类别高亮' },
+          ]}
+        />
         {report.metrics.fillerCount > 0 && (
           <div className="filler-legend" aria-label="口头禅高亮图例">
             {FILLER_CATEGORIES.map((category) => (
